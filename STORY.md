@@ -48,10 +48,18 @@ Shared moves: double-tap to sprint, sprint + attack for a guard-breaking rush, j
 
 ## Stage 4: The Rumor Engine (final boss)
 
-- **Title card:** a giant horned machine built to look exactly like the demon from the rumors: megaphone horns, cardboard bat wings, a broadcast core that never stops lying.
-- **Phase 1:** break both **claws** (punch them while they're slammed into the floor) and shoot both **megaphone horns** with Joy Sparks (they're too high to punch). Dodge the floor laser by changing lanes or jumping, and the lobbed "rumor orbs."
-- **Phase 2:** the machine kneels and its shutters open. Hit the **core** with everything.
-- **Epilogue card:** the broadcast goes silent and the city sees the truth. *Not a demon. Not Pazuzu. Not Satan. Just a mighty little warrior with a very big grin.*
+- **Title card:** a colossal horned machine built to look exactly like the demon from the rumors. It fills the right side of the screen: a skull-like TV head with screen eyes and a hinged jaw, megaphone horns, smoking stacks, and an armored hull with a broadcast core behind shutters.
+- **The hatch:** a door marked FAKES in its hull opens every few seconds and a fresh Fake marches out onto the floor.
+- **Phase 1:** break both **claws** (punch them while they're slammed into the floor) and both **megaphone horns** (the upper one is only reachable with Joy Sparks). Dodge the mouth laser that sweeps a lane, and the lobbed "rumor orbs."
+- **Phase 2:** the head slumps, the shutters blow open, and you hit the **core** with everything.
+- **Victory:** a short fanfare plays as the machine shakes itself apart.
+
+## Resolution (two title cards)
+
+1. The Rumor Engine shudders and falls silent; the broadcast goes quiet for the first time in a year. The Counterfeiter crawls out of the wreckage, hat crumpled, monocle cracked: *"It was never about demons. Fear just sells."* (Art: the hero standing over the dazed Counterfeiter, his top hat in the dust.)
+2. The next night the market lanterns come back on and kids line up to meet the real monsters, toothy grins and all. *Not a demon. Not Pazuzu. Not Satan. Just a mighty little warrior who won with joy.* (Art: all four heroes celebrating under the lanterns.)
+
+Then the victory screen: **NOT SATAN. JUST MIGHTY.**
 
 ## Where it lives in code
 

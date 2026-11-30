@@ -1,6 +1,6 @@
 import { Loop, Input, Synth, World, Camera, createScreen, drawText, rand, pick, hash } from '@labubu-brawler/engine';
-import { LEVELS, ENDING, TAUNTS, QUIPS, W, H, LANE_TOP, LANE_BOTTOM, drawBackground } from './levels.js';
-import { HEROES, drawMonster } from './sprites.js';
+import { LEVELS, ENDING, ENDING_SONG, TAUNTS, QUIPS, W, H, LANE_TOP, LANE_BOTTOM, drawBackground } from './levels.js';
+import { HEROES, FAKE_PALETTES, drawMonster } from './sprites.js';
 import { Player, Enemy, Crate, Pickup, Particle, Popup } from './actors.js';
 import { Mech, JoySpark } from './boss.js';
 
@@ -107,20 +107,23 @@ export class Game {
     this.transition(() => this.showCard(i));
   }
 
-  /** Narrative title card shown between stages (and for the ending). */
+  /** Narrative title card shown between stages (and the multi-page resolution). */
   showCard(i, ending) {
-    this.synth.song(null);
+    this.synth.song(ending ? ENDING_SONG : null, 120);
     this.world.clear();
     this.cardNext = i;
-    this.card = {
-      title: ending ? 'EPILOGUE' : 'STAGE ' + (i + 1),
-      sub: ending ? 'NOT SATAN. JUST MIGHTY.' : LEVELS[i].name,
-      lines: (ending ? ENDING : LEVELS[i].card).flatMap((p) => [...wrap(p, 62), '']),
-      ending,
-    };
-    this.card.chars = this.card.lines.join('').length;
-    this.setState('card');
-    this.emit('story-card', { level: ending ? null : i + 1, title: this.card.sub, text: (ending ? ENDING : LEVELS[i].card).join(' ') });
+    const pages = ending ? ENDING : [LEVELS[i].card];
+    this.card = { title: ending ? 'RESOLUTION' : 'STAGE ' + (i + 1), sub: ending ? 'NOT SATAN. JUST MIGHTY.' : LEVELS[i].name, pages, page: -1, ending };
+    this.cardPage(0);
+    this.emit('story-card', { level: ending ? null : i + 1, title: this.card.sub, text: pages.flat().join(' ') });
+  }
+
+  cardPage(n) {
+    const c = this.card;
+    c.page = n;
+    c.lines = c.pages[n].flatMap((p) => [...wrap(p, 62), '']);
+    c.chars = c.lines.join('').length;
+    this.state === 'card' ? (this.stateT = 0) : this.setState('card');
   }
 
   loadLevel(i) {
@@ -147,9 +150,9 @@ export class Game {
     this.mech = null;
     this.wallX = 0;
     if (L.mech) {
-      this.mech = this.world.add(new Mech(245, i));
+      this.mech = this.world.add(new Mech(260, i));
       this.mech.spawnParts(this);
-      this.wallX = 226;
+      this.wallX = 188;
       this.locked = true;
     }
     this.setState('intro');
@@ -202,6 +205,20 @@ export class Game {
       case 'wipe': return s.noise(0.5, 0.25, 2500);
       case 'type': return s.tone('square', 600 + Math.random() * 200, 600, 0.02, 0.05);
       case 'clear': [523, 659, 784, 1047].forEach((f, i) => s.tone('square', f, f, 0.12, 0.25, i * 0.1)); return;
+      case 'victory': {
+        // little fanfare: melody on square, bass on triangle
+        let at = 0;
+        for (const [n, d] of [[72, 0.12], [76, 0.12], [79, 0.12], [84, 0.28], [79, 0.12], [84, 0.12], [88, 0.5], [86, 0.14], [84, 0.14], [83, 0.14], [84, 0.7]]) {
+          const f = 440 * 2 ** ((n - 69) / 12);
+          s.tone('square', f, f, d * 0.95, 0.22, at);
+          at += d;
+        }
+        [[48, 0], [55, 0.64], [48, 1.26], [43, 1.9], [48, 2.32]].forEach(([n, w]) => {
+          const f = 440 * 2 ** ((n - 69) / 12);
+          s.tone('triangle', f, f, 0.5, 0.3, w);
+        });
+        return;
+      }
     }
   }
 
@@ -333,7 +350,7 @@ export class Game {
     this.addScore(bonus);
     this.bonus = bonus;
     this.synth.song(null);
-    this.sfx('clear');
+    this.sfx(this.mech ? 'victory' : 'clear');
     this.setState('clear');
     this.say('clear');
     this.emit('level-complete', { level: this.levelIndex + 1, name: this.level.name, bonus, score: this.score });
@@ -390,6 +407,7 @@ export class Game {
         if (Math.floor(shown) !== Math.floor(shown - dt * 40) && shown < this.card.chars) this.sfx('type');
         if (go && this.stateT > 0.4) {
           if (shown < this.card.chars) this.stateT = this.card.chars / 40;
+          else if (this.card.page < this.card.pages.length - 1) this.transition(() => this.cardPage(this.card.page + 1));
           else if (this.card.ending) this.transition(() => this.finish());
           else this.transition(() => this.loadLevel(this.cardNext));
         }
@@ -429,6 +447,7 @@ export class Game {
   }
 
   finish() {
+    this.synth.song(ENDING_SONG, 120);
     this.saveHi();
     this.setState('win');
     this.emit('game-win', { score: this.score, highScore: this.hi });
@@ -577,8 +596,27 @@ export class Game {
       left -= line.length;
     });
     if (left > 0 && Math.floor(this.time * 2) % 2) drawText(ctx, 'PRESS Z', W - 18, H - 22, '#cbb8e8', 1, 'right');
-    // hero portrait in the corner
-    if (this.hero) drawMonster(ctx, 22, H - 18, 1, this.hero, { step: Math.sin(this.time * 6) > 0 ? 1 : -1 });
+    const t = this.time;
+    if (c.ending && c.page === 0) {
+      // the hero standing over the dazed Counterfeiter, hat in the dust
+      ctx.fillStyle = '#2a1442';
+      ctx.fillRect(110, 158, 100, 3);
+      drawMonster(ctx, 140, 158, 1, this.hero, { armF: Math.floor(t * 2) % 2 ? 7 : 0 });
+      drawMonster(ctx, 176, 158, -1, FAKE_PALETTES.boss, { hurt: 1, fake: 1, lie: 1, s: 1.2 });
+      ctx.fillStyle = '#2a1b2e';
+      ctx.fillRect(196, 152, 9, 6);
+      ctx.fillRect(194, 157, 13, 2);
+      if (Math.floor(t * 3) % 2) drawText(ctx, '?', 168, 136, '#ffd84a');
+    } else if (c.ending) {
+      // everyone back at the night market under the lanterns
+      ctx.fillStyle = '#120a20';
+      ctx.fillRect(40, 132, 240, 1);
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = Math.sin(t * 3 + i) > 0 ? '#ffb347' : '#ff8a3d';
+        ctx.fillRect(48 + i * 30, 133, 6, 7);
+      }
+      HEROES.forEach((h, i) => drawMonster(ctx, 100 + i * 40, 166 - (Math.sin(t * 8 + i) > 0.4 ? 4 : 0), i < 2 ? 1 : -1, h, { armF: Math.floor(t * 4 + i) % 2 ? 6 : 0 }));
+    } else if (this.hero) drawMonster(ctx, 22, H - 18, 1, this.hero, { step: Math.sin(t * 6) > 0 ? 1 : -1 });
   }
 
   renderWin(ctx, t) {

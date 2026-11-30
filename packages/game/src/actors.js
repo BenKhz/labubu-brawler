@@ -399,6 +399,15 @@ export class Enemy extends Entity {
     const landed = fall(this, dt);
     const dx = p.x - this.x;
     const ady = Math.abs(p.y - this.y);
+    if (this.fromDoor) {
+      // marching out of the boss's hatch onto the floor
+      this.dir = -1;
+      this.x -= this.speed * 1.2 * dt;
+      this.anim += dt;
+      this.vx = -1;
+      if (this.x < g.wallX - 6) this.fromDoor = false;
+      return;
+    }
     const ranged = this.type === 'thrower' || this.type === 'hopper';
     const keep = this.type === 'thrower' ? 95 : this.type === 'hopper' ? 60 : this.range - 2;
 
@@ -470,7 +479,7 @@ export class Enemy extends Entity {
 
     this.x += this.vx * dt;
     this.y = clamp(this.y + this.vy * dt, LANE_TOP, LANE_BOTTOM);
-    if (this.state !== 'enter') this.x = clamp(this.x, g.cam.x - 30, g.cam.x + W + 30);
+    if (this.state !== 'enter') this.x = clamp(this.x, g.cam.x - 30, Math.min(g.cam.x + W + 30, g.wallX || 1e9));
   }
 
   recover(cd) {

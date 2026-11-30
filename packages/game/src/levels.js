@@ -139,13 +139,21 @@ export const LEVELS = [
   },
 ];
 
-/** Shown on a title card after the final boss. */
+/** Resolution pages shown after the final boss (one title card per page). */
 export const ENDING = [
-  'THE RUMOR ENGINE FELL WITH A CLANK, AND THE BROADCAST WENT SILENT.',
-  'THE CITY LOOKED UP AT THE LITTLE MONSTER ON THE ROOFTOP AND FINALLY SAW THE TRUTH.',
-  'NOT A DEMON. NOT PAZUZU. NOT SATAN.',
-  'JUST A MIGHTY LITTLE WARRIOR WITH A VERY BIG GRIN.',
+  [
+    'THE RUMOR ENGINE SHUDDERED, SPARKED, AND FELL SILENT. FOR THE FIRST TIME IN A YEAR, THE BROADCAST WENT QUIET.',
+    "OUT OF THE WRECKAGE CRAWLED THE COUNTERFEITER, HAT CRUMPLED, MONOCLE CRACKED. 'IT WAS NEVER ABOUT DEMONS,' HE MUMBLED. 'FEAR JUST SELLS.'",
+  ],
+  [
+    'THE NEXT NIGHT THE MARKET LANTERNS CAME BACK ON. KIDS LINED UP TO MEET THE REAL MONSTERS, TOOTHY GRINS AND ALL.',
+    'NOT A DEMON. NOT PAZUZU. NOT SATAN.',
+    'JUST A MIGHTY LITTLE WARRIOR WHO WON WITH JOY.',
+  ],
 ];
+
+/** Gentle loop for the resolution and victory screens. */
+export const ENDING_SONG = [60, 0, 64, 0, 67, 0, 72, 0, 65, 0, 69, 0, 72, 0, 77, 0, 67, 0, 71, 0, 74, 0, 79, 0, 72, 0, 67, 0, 64, 0, 60, 0];
 
 /** Short shouts for enemies and heroes (speech bubbles). */
 export const TAUNTS = ['DEMON!', "IT'S PAZUZU!", 'CURSED FLUFF!', 'SPOOKY TEETH!', 'BUY FAKES!', 'BEGONE, FIEND!'];
