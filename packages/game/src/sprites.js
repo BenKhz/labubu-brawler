@@ -5,11 +5,42 @@
  * space (feet at 0,0, facing right) that gets flipped, scaled or rotated.
  */
 
+// Attack templates: dur = total time, a..b = active window.
+const hit = (dur, a, b, reach, dmg, pose, knock) => ({ dur, a, b, reach, dmg, pose, knock });
+
+/**
+ * Playable heroes. Each has its own health, speed, jump, combo string and
+ * special move. `stats` are 0..1 values for the select screen.
+ */
 export const HEROES = [
-  { id: 'mochi', name: 'MOCHI', m: '#f39ac0', s: '#c4648f', speed: 62, power: 1, reach: 0, blurb: 'BALANCED' },
-  { id: 'pip', name: 'PIP', m: '#8fe0b8', s: '#4fa27f', speed: 78, power: 0.8, reach: 0, blurb: 'FAST' },
-  { id: 'cocoa', name: 'COCOA', m: '#b07a52', s: '#7a4c2d', speed: 52, power: 1.35, reach: 0, blurb: 'STRONG' },
-  { id: 'bramble', name: 'BRAMBLE', m: '#8fb6f2', s: '#5577bb', speed: 60, power: 0.95, reach: 4, blurb: 'LONG REACH' },
+  {
+    id: 'mochi', name: 'MOCHI', m: '#f39ac0', s: '#c4648f', blurb: 'ALL-ROUNDER',
+    hp: 100, speed: 62, jump: 215, special: 'wave', specialName: 'JOY WAVE',
+    combo: [hit(0.22, 0.05, 0.13, 17, 8, 'arm'), hit(0.22, 0.05, 0.13, 17, 8, 'arm'), hit(0.34, 0.1, 0.2, 22, 14, 'kick', 1)],
+    air: { reach: 19, dmg: 12 },
+    stats: [0.6, 0.6, 0.6],
+  },
+  {
+    id: 'pip', name: 'PIP', m: '#8fe0b8', s: '#4fa27f', blurb: 'SPEEDY',
+    hp: 80, speed: 86, jump: 240, special: 'dash', specialName: 'ZOOMIES',
+    combo: [hit(0.15, 0.03, 0.1, 15, 5, 'arm'), hit(0.15, 0.03, 0.1, 15, 5, 'arm'), hit(0.15, 0.03, 0.1, 15, 6, 'arm'), hit(0.3, 0.08, 0.18, 20, 11, 'kick', 1)],
+    air: { reach: 18, dmg: 10 },
+    stats: [0.4, 1, 0.4],
+  },
+  {
+    id: 'cocoa', name: 'COCOA', m: '#b07a52', s: '#7a4c2d', blurb: 'HEAVY HITTER',
+    hp: 135, speed: 48, jump: 190, special: 'pound', specialName: 'GROUND POUND', armor: 1,
+    combo: [hit(0.3, 0.1, 0.18, 18, 13, 'arm'), hit(0.42, 0.16, 0.26, 21, 22, 'arm', 1)],
+    air: { reach: 18, dmg: 16 },
+    stats: [1, 0.3, 1],
+  },
+  {
+    id: 'bramble', name: 'BRAMBLE', m: '#8fb6f2', s: '#5577bb', blurb: 'LONG REACH',
+    hp: 100, speed: 58, jump: 255, special: 'cyclone', specialName: 'TWISTER',
+    combo: [hit(0.24, 0.06, 0.15, 22, 7, 'arm'), hit(0.24, 0.06, 0.15, 22, 8, 'arm'), hit(0.36, 0.1, 0.22, 28, 13, 'kick', 1)],
+    air: { reach: 24, dmg: 12 },
+    stats: [0.6, 0.5, 0.5],
+  },
 ];
 
 const CREAM = '#ffe8cf';
@@ -21,6 +52,8 @@ export const FAKE_PALETTES = {
   grunt: { m: '#b9b48f', s: '#7f7a5c', c: '#e6e0c0', eye: '#d23c3c' },
   thrower: { m: '#d0a067', s: '#94683a', c: '#f0d8b0', eye: '#d23c3c' },
   heavy: { m: '#8d83b0', s: '#5d547f', c: '#d8d0ea', eye: '#ff5a2a' },
+  hopper: { m: '#9cc25a', s: '#62863a', c: '#e4f0c0', eye: '#ff3355' },
+  guard: { m: '#7f97a8', s: '#526a7a', c: '#d4dee6', eye: '#ffb02a' },
   boss: { m: '#4d4860', s: '#2e2a3d', c: '#bdb6cf', eye: '#ff3355' },
 };
 

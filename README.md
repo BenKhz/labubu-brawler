@@ -1,10 +1,12 @@
 # Labubu Brawler
 
-A 2.5D side-scrolling pixel beat-'em-up in the spirit of classic arcade brawlers. Pick one of four fuzzy monsters (Mochi, Pip, Cocoa, Bramble) and clear three stages of counterfeit "Fakes" ending in a showdown with The Counterfeiter.
+A 2.5D side-scrolling pixel beat-'em-up in the spirit of classic arcade brawlers. A rumor says the fuzzy monsters are demons; your job is to prove it wrong. Pick one of four very different monsters (Mochi, Pip, Cocoa, Bramble), fight through three stages of counterfeit "Fakes" and The Counterfeiter, then take down his giant horned machine, The Rumor Engine. Not Satan. Just mighty.
+
+See [STORY.md](STORY.md) for the story outline.
 
 It ships as a `<labubu-brawler>` web component that dispatches DOM `CustomEvent`s, so any page or framework can react to what happens in the game. All art and sound is generated in code; there are no image or audio files.
 
-**Size:** ~34 KB minified, ~13 KB gzipped, zero runtime dependencies.
+**Size:** ~60 KB minified, ~22 KB gzipped, zero runtime dependencies.
 
 ## Repo layout
 
@@ -47,7 +49,7 @@ Want a different tag name, or no auto-registration? Import from `labubu-brawler/
 | --- | --- |
 | `autostart` | Skip the title screen and start immediately. |
 | `character` | `mochi`, `pip`, `cocoa` or `bramble` (used by `autostart` / `start()`). |
-| `level` | Starting stage, 1 to 3. |
+| `level` | Starting stage, 1 to 4 (4 is the final boss). |
 | `muted` | Silence sound effects and music. |
 | `touch-controls` | `on` forces the on-screen pad, `off` hides it. By default it shows on touch devices. |
 | `global-keys` | Listen for keys on `window` instead of only while the element has focus (also disables pause-on-blur). |
@@ -63,7 +65,9 @@ Every event bubbles and is `composed`, so it crosses shadow roots. The list is e
 | Event | `detail` |
 | --- | --- |
 | `brawler-ready` | `{ events }` |
-| `state-change` | `{ state, prev }` (title, select, intro, play, paused, clear, over, win) |
+| `state-change` | `{ state, prev }` (title, select, card, intro, play, paused, clear, over, win) |
+| `story-card` | `{ level, title, text }` (narrative title card; `level` is null for the epilogue) |
+| `dialogue` | `{ speaker, text }` (a pop-up story line starts) |
 | `character-select` | `{ character }` |
 | `game-start` | `{ character, name, lives }` |
 | `level-start` | `{ level, name, waves }` |
@@ -74,8 +78,10 @@ Every event bubbles and is `composed`, so it crosses shadow roots. The list is e
 | `combo` | `{ hits, bonus }` (a chain of 3+ hits ended) |
 | `player-hit` | `{ damage, health, maxHealth }` |
 | `player-heal` | `{ amount, health, maxHealth }` |
-| `player-special` | `{ health, maxHealth }` |
-| `item-pickup` | `{ item }` (`candy` heals, `star` is points) |
+| `player-special` | `{ special, joy, health, maxHealth }` |
+| `item-pickup` | `{ item }` (`candy` heals, `joy` fills the meter, `star` is points) |
+| `boss-part-destroyed` | `{ part, remaining }` (final boss claws, horns and core) |
+| `boss-phase` | `{ phase }` |
 | `life-lost` | `{ lives }` |
 | `level-complete` | `{ level, name, bonus, score }` |
 | `game-over` | `{ score, level, highScore }` |
@@ -89,10 +95,21 @@ TypeScript types (including a typed `addEventListener`) ship in `dist/labubu-bra
 | Action | Keys |
 | --- | --- |
 | Move (including up/down through the lanes) | Arrows or WASD |
-| Attack (tap for a 3-hit combo) | Z, J or Space |
+| Sprint | Double-tap left or right |
+| Attack (tap for a combo; sprint + attack = guard-breaking rush) | Z, J or Space |
 | Jump (attack in the air for a jump kick) | X or K |
-| Special spin (hits all around, costs a little health) | C or L |
-| Start / pause | Enter, P or Esc |
+| Special (unique per hero; costs 40 Joy, or health if Joy is low) | C or L |
+| Joy Spark (homing shot, costs a little Joy) | V or U |
+| Start / pause / skip title card | Enter, P or Esc |
+
+| Hero | Health | Speed | Combo | Special |
+| --- | --- | --- | --- | --- |
+| Mochi | 100 | medium | 3 hits | Joy Wave: a crescent of light that sweeps the lane |
+| Pip | 80 | fast | 4 quick hits | Zoomies: a blur-dash through everything |
+| Cocoa | 135 | slow | 2 huge hits, can't be flinched mid-swing | Ground Pound shockwave |
+| Bramble | 100 | medium | 3 long-reach hits, high jump | Twister: multi-hit spin that pulls enemies in |
+
+Enemies: Grunt (punch or low sweep you can jump), Thrower (straight or lobbed boxes), Hopper (pounces from range), Guard (blocks from the front; break it with a finisher, jump kick, rush or special), Heavy (super armor, slam shockwave), The Counterfeiter, and The Rumor Engine (break claws and horns, then the core).
 
 ## The engine
 

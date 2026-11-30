@@ -22,6 +22,10 @@ export const EVENTS = Object.freeze([
   'game-win',
   'pause',
   'resume',
+  'dialogue',
+  'story-card',
+  'boss-part-destroyed',
+  'boss-phase',
 ]);
 
 const CSS = `
@@ -34,7 +38,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 @media (pointer:coarse){:host(:not([touch-controls="off"])) .pad{display:flex}}
 .grp{display:grid;gap:6px;pointer-events:auto}
 .dpad{grid-template:repeat(3,44px)/repeat(3,44px)}
-.btns{grid-template-columns:repeat(3,52px);align-items:end}
+.btns{grid-template-columns:repeat(2,52px);align-items:end}
 button{font:bold 14px monospace;color:#fff;background:#0007;border:2px solid #fff8;border-radius:10px;padding:0;touch-action:none}
 .btns button{height:52px;border-radius:50%}
 button.on{background:#f39ac0aa}
@@ -45,7 +49,7 @@ button.on{background:#f39ac0aa}
 const PAD = `
 <div class="pad" part="touch-controls">
   <div class="grp dpad"><button data-a="up">▲</button><button data-a="left">◀</button><button data-a="right">▶</button><button data-a="down">▼</button></div>
-  <div class="grp btns"><button data-a="special">C</button><button data-a="jump">X</button><button data-a="attack">Z</button></div>
+  <div class="grp btns"><button data-a="shoot">V</button><button data-a="special">C</button><button data-a="jump">X</button><button data-a="attack">Z</button></div>
   <button class="st" data-a="start">START</button>
 </div>`;
 

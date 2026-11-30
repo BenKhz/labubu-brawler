@@ -9,6 +9,9 @@ const HORIZON = 108;
 /**
  * Stage data. `waves[].at` is the camera x where the screen locks; enemies
  * in `spawn` enter from the sides. `crates` are breakable mystery boxes.
+ * `card` is the title-card exposition; `script` holds pop-up dialogue keyed by
+ * moment (start, wave1..n, boss, bossHalf, clear, win). Speakers: HERO is
+ * replaced with the chosen hero's name.
  */
 export const LEVELS = [
   {
@@ -17,11 +20,33 @@ export const LEVELS = [
     length: 1500,
     music: [45, 0, 45, 57, 0, 45, 55, 0, 43, 0, 43, 55, 0, 43, 52, 0],
     crates: [380, 860, 1240],
+    card: [
+      'LAST YEAR A STRANGE PANIC SWEPT THE INTERNET.',
+      'SOME FOLKS DECIDED THE FUZZY, GRINNING MONSTERS WERE DEMONS IN DISGUISE. PAZUZU IN PLUSH FORM, THEY SAID.',
+      'IT WAS NONSENSE. BUT SOMEBODY WAS GETTING RICH OFF THE FEAR, AND CROOKED-TOOTHED FAKES NOW FLOOD THE NIGHT MARKET.',
+      'ONE LITTLE MONSTER HAS HAD ENOUGH.',
+    ],
+    script: {
+      start: [
+        ['NARRATOR', "LAST YEAR A STRANGE PANIC SPREAD: SOME FOLKS SWORE THE FUZZY MONSTERS WERE DEMONS."],
+        ['NARRATOR', 'IT WAS NONSENSE. BUT SOMEBODY WAS GETTING RICH OFF THE FEAR...'],
+        ['HERO', "EVERYONE'S RUNNING FROM ME. DO I REALLY LOOK LIKE A DEMON?"],
+      ],
+      wave2: [
+        ['FAKE', 'BEHOLD THE CURSED ONE! BUY A BLESSED KNOCKOFF INSTEAD!'],
+        ['HERO', 'BLESSED? YOUR TEETH ARE ON SIDEWAYS.'],
+      ],
+      wave4: [
+        ['FAKE', "THE BOSS SAYS YOU'RE PAZUZU'S COUSIN!"],
+        ['HERO', "I DON'T EVEN HAVE WINGS. JUST VERY GOOD EARS."],
+      ],
+      clear: [['HERO', 'THESE FAKES CAME FROM SOMEWHERE. FOLLOW THE CROOKED TEETH!']],
+    },
     waves: [
-      { at: 160, spawn: ['grunt', 'grunt'] },
-      { at: 540, spawn: ['grunt', 'grunt', 'thrower'] },
-      { at: 900, spawn: ['grunt', 'thrower', 'grunt', 'grunt'] },
-      { at: 1180, spawn: ['heavy', 'grunt', 'grunt'] },
+      { at: 160, spawn: ['grunt', 'grunt', 'grunt'] },
+      { at: 540, spawn: ['grunt', 'thrower', 'grunt', 'hopper'] },
+      { at: 900, spawn: ['hopper', 'grunt', 'thrower', 'grunt', 'hopper'] },
+      { at: 1180, spawn: ['heavy', 'grunt', 'thrower', 'grunt'] },
     ],
   },
   {
@@ -30,11 +55,29 @@ export const LEVELS = [
     length: 1700,
     music: [50, 0, 50, 62, 50, 0, 53, 55, 48, 0, 48, 60, 48, 0, 51, 53],
     crates: [300, 720, 1120, 1500],
+    card: [
+      'THE FAKES ALL CARRY THE SAME STAMP: A TOY FACTORY ON THE EDGE OF TOWN.',
+      'INSIDE, THE CONVEYOR BELTS RUN DAY AND NIGHT. ONE LINE MAKES KNOCKOFFS. THE OTHER PRINTS SCARY HEADLINES.',
+      'THE FAKES ARE MADE HERE. SO ARE THE RUMORS.',
+    ],
+    script: {
+      start: [['HERO', 'POSTERS EVERYWHERE: FUZZY MEANS FIENDISH. WHO PRINTS THIS STUFF?']],
+      wave1: [
+        ['FAKE', "SHIELDS UP! DON'T LOOK DIRECTLY AT THE DEMON GRIN!"],
+        ['HERO', "IT'S A SMILE. YOU SHOULD TRY ONE SOMETIME."],
+      ],
+      wave3: [
+        ['FAKE', 'EVERY SCARY HEADLINE SELLS TEN MORE FAKES!'],
+        ['HERO', 'SO THE WHOLE PANIC IS A SALES PITCH. GOT IT.'],
+      ],
+      wave4: [['HERO', 'TIME TO SHUT THIS RUMOR MILL DOWN!']],
+      clear: [['HERO', 'THE ORDERS ALL COME FROM ONE PLACE. THAT TOWER ON THE ROOF.']],
+    },
     waves: [
-      { at: 140, spawn: ['grunt', 'thrower', 'grunt'] },
-      { at: 500, spawn: ['heavy', 'grunt', 'thrower'] },
-      { at: 860, spawn: ['grunt', 'grunt', 'grunt', 'thrower', 'grunt'] },
-      { at: 1380, spawn: ['heavy', 'thrower', 'heavy', 'grunt'] },
+      { at: 140, spawn: ['guard', 'grunt', 'thrower'] },
+      { at: 500, spawn: ['heavy', 'hopper', 'guard', 'grunt'] },
+      { at: 860, spawn: ['grunt', 'guard', 'thrower', 'hopper', 'grunt', 'thrower'] },
+      { at: 1380, spawn: ['heavy', 'guard', 'heavy', 'hopper', 'thrower'] },
     ],
   },
   {
@@ -43,13 +86,70 @@ export const LEVELS = [
     length: 1400,
     music: [40, 40, 52, 40, 43, 0, 47, 45, 40, 40, 52, 40, 38, 0, 50, 47],
     crates: [320, 760],
+    card: [
+      'EVERY ORDER IN THE FACTORY CAME FROM ONE MAN: THE COUNTERFEITER.',
+      'TONIGHT HE PLANS HIS BIGGEST BROADCAST YET FROM A TOWER ABOVE THE CITY.',
+      'IF THE CITY BELIEVES HIM, THE REAL MONSTERS WILL BE CHASED OUT FOR GOOD. TIME TO CLIMB.',
+    ],
+    script: {
+      start: [
+        ['COUNTERFEITER', 'CITIZENS! THE FUZZY ONE IS A DEMON! STAY INSIDE AND BUY MY FAKES!'],
+        ['HERO', 'NOT SATAN. NOT SCARED. COMING UP.'],
+      ],
+      wave2: [['HERO', 'THAT BROADCAST TOWER IS WHERE ALL THE LIES COME FROM.']],
+      boss: [
+        ['COUNTERFEITER', "YOU CAN'T FIGHT A GOOD RUMOR, LITTLE DEMON!"],
+        ['HERO', "I'M NOT A DEMON. I'M A WARRIOR. AND I'M HAVING FUN."],
+      ],
+      bossHalf: [['COUNTERFEITER', "STOP SMILING! IT'S RUINING THE BRAND!"]],
+      clear: [
+        ['COUNTERFEITER', "YOU THINK THAT WAS THE WHOLE SHOW? EVERY RUMOR NEEDS PROOF..."],
+        ['COUNTERFEITER', 'SO I BUILT ONE. MEET YOUR DEMON!'],
+      ],
+    },
     waves: [
-      { at: 160, spawn: ['grunt', 'heavy', 'thrower', 'grunt'] },
-      { at: 560, spawn: ['thrower', 'thrower', 'heavy', 'grunt', 'grunt'] },
-      { at: 1080, spawn: ['boss', 'grunt', 'thrower'], boss: true },
+      { at: 160, spawn: ['guard', 'heavy', 'thrower', 'hopper', 'grunt'] },
+      { at: 560, spawn: ['hopper', 'hopper', 'guard', 'heavy', 'thrower', 'grunt'] },
+      { at: 1080, spawn: ['boss', 'grunt', 'thrower', 'hopper', 'guard'], boss: true },
     ],
   },
+  {
+    name: 'THE RUMOR ENGINE',
+    theme: 3,
+    length: W,
+    mech: true,
+    music: [38, 0, 38, 41, 38, 0, 44, 43, 38, 0, 38, 41, 46, 45, 44, 43],
+    crates: [],
+    waves: [],
+    card: [
+      'THE COUNTERFEITER HAD ONE LAST TRICK: A GIANT HORNED MACHINE BUILT TO LOOK EXACTLY LIKE THE DEMON IN HIS RUMORS.',
+      'MEGAPHONE HORNS. CARDBOARD WINGS. A BROADCAST CORE THAT NEVER STOPS LYING.',
+      'BREAK ITS CLAWS WHEN THEY SLAM DOWN. SHOOT ITS HORNS WITH JOY SPARKS. THEN HIT THE CORE WITH EVERYTHING YOU HAVE.',
+    ],
+    script: {
+      start: [
+        ['COUNTERFEITER', "BEHOLD! THE DEMON THEY ALL FEARED! LOOKS REAL ENOUGH, DOESN'T IT?"],
+        ['HERO', "IT'S A COSTUME WITH A MEGAPHONE. LET'S TAKE IT APART."],
+      ],
+      phase2: [
+        ['COUNTERFEITER', "NO NO NO! THE CORE IS EXPOSED! STOP SMILING AT IT!"],
+        ['HERO', 'NOW, EVERYTHING I HAVE!'],
+      ],
+    },
+  },
 ];
+
+/** Shown on a title card after the final boss. */
+export const ENDING = [
+  'THE RUMOR ENGINE FELL WITH A CLANK, AND THE BROADCAST WENT SILENT.',
+  'THE CITY LOOKED UP AT THE LITTLE MONSTER ON THE ROOFTOP AND FINALLY SAW THE TRUTH.',
+  'NOT A DEMON. NOT PAZUZU. NOT SATAN.',
+  'JUST A MIGHTY LITTLE WARRIOR WITH A VERY BIG GRIN.',
+];
+
+/** Short shouts for enemies and heroes (speech bubbles). */
+export const TAUNTS = ['DEMON!', "IT'S PAZUZU!", 'CURSED FLUFF!', 'SPOOKY TEETH!', 'BUY FAKES!', 'BEGONE, FIEND!'];
+export const QUIPS = ['NOT SATAN!', 'JUST FUZZY!', 'TOO MIGHTY!', 'SMILE MORE!', 'NOT A DEMON!'];
 
 const THEMES = [
   {
@@ -91,6 +191,19 @@ const THEMES = [
     accentA: '#3dd6c0',
     accentB: '#f0e3d0',
   },
+  {
+    // broadcast tower at midnight
+    sky: ['#12030a', '#220612', '#36091a', '#4a0d22'],
+    far: '#1c0710',
+    win: '#ff3355',
+    wall: '#2a1420',
+    wall2: '#22101a',
+    walk: '#5a4450',
+    road: '#3e2e38',
+    line: '#4c3a46',
+    accentA: '#ff3355',
+    accentB: '#e8c94a',
+  },
 ];
 
 /** Draw the scrolling backdrop for a stage at camera x. */
@@ -110,6 +223,9 @@ export function drawBackground(ctx, level, camX, t) {
     R(250, 14, 14, 14, '#f8f0d0');
     R(248, 16, 18, 10, '#f8f0d0');
     R(255, 17, 3, 3, '#e0d6b0');
+  } else if (level.theme === 3) {
+    R(60, 18, 16, 16, '#c0203a');
+    R(58, 20, 20, 12, '#c0203a');
   } else if (level.theme === 2) {
     R(60, 48, 40, 14, '#ffd27a');
     R(64, 44, 32, 4, '#ffd27a');
@@ -160,6 +276,11 @@ export function drawBackground(ctx, level, camX, t) {
       const off = (t * 20) % 16;
       for (let b = 0; b < seg; b += 16) R(x + b + off - 8, 92, 2, 8, '#555');
       if (k > 0.3) R(x + ((t * 20 + k * 64) % seg), 82, 10, 10, th.accentB);
+    } else if (level.theme === 3) {
+      R(x, 86, seg, 14, th.wall2);
+      R(x + 28, 30, 4, 56, '#3a2a34');
+      for (let a = 34; a < 84; a += 10) R(x + 22, a, 16, 1, '#3a2a34');
+      if (Math.sin(t * 4 + i) > 0) R(x + 28, 28, 4, 3, th.accentA);
     } else {
       // rooftop edges: chimneys, water towers, AC units
       R(x, 86, seg, 14, th.wall2);

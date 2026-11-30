@@ -1,6 +1,6 @@
 export type HeroId = 'mochi' | 'pip' | 'cocoa' | 'bramble';
-export type EnemyType = 'grunt' | 'thrower' | 'heavy' | 'boss';
-export type GameState = 'title' | 'select' | 'intro' | 'play' | 'paused' | 'clear' | 'over' | 'win';
+export type EnemyType = 'grunt' | 'thrower' | 'hopper' | 'guard' | 'heavy' | 'boss';
+export type GameState = 'title' | 'select' | 'card' | 'intro' | 'play' | 'paused' | 'clear' | 'over' | 'win';
 
 export interface LabubuBrawlerEventMap {
   'brawler-ready': CustomEvent<{ events: readonly string[] }>;
@@ -15,19 +15,25 @@ export interface LabubuBrawlerEventMap {
   combo: CustomEvent<{ hits: number; bonus: number }>;
   'player-hit': CustomEvent<{ damage: number; health: number; maxHealth: number }>;
   'player-heal': CustomEvent<{ amount: number; health: number; maxHealth: number }>;
-  'player-special': CustomEvent<{ health: number; maxHealth: number }>;
-  'item-pickup': CustomEvent<{ item: 'candy' | 'star' }>;
+  'player-special': CustomEvent<{ special: string; joy: number; health: number; maxHealth: number }>;
+  'item-pickup': CustomEvent<{ item: 'candy' | 'star' | 'joy' }>;
   'life-lost': CustomEvent<{ lives: number }>;
   'level-complete': CustomEvent<{ level: number; name: string; bonus: number; score: number }>;
   'game-over': CustomEvent<{ score: number; level: number; highScore: number }>;
   'game-win': CustomEvent<{ score: number; highScore: number }>;
   pause: CustomEvent<{}>;
   resume: CustomEvent<{}>;
+  /** A line of pop-up story dialogue started. */
+  dialogue: CustomEvent<{ speaker: string; text: string }>;
+  /** A narrative title card is shown (level is null for the epilogue). */
+  'story-card': CustomEvent<{ level: number | null; title: string; text: string }>;
+  'boss-part-destroyed': CustomEvent<{ part: string; remaining: number }>;
+  'boss-phase': CustomEvent<{ phase: number }>;
 }
 
 export declare class LabubuBrawler extends HTMLElement {
   /** Start a run, skipping the title and select screens. */
-  start(opts?: { character?: HeroId | number; level?: number }): void;
+  start(opts?: { character?: HeroId | number; level?: number }): void; // level 1-4
   pause(): void;
   resume(): void;
   /** Return to the title screen. */

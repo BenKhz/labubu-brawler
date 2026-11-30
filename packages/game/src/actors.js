@@ -4,6 +4,7 @@ import { W, LANE_TOP, LANE_BOTTOM } from './levels.js';
 
 const G = 560; // gravity, px/s^2
 const SHADOW = 'rgba(0,0,0,0.35)';
+const JOY_COST = 40;
 
 /** Shared vertical physics. Returns true on the frame the actor lands. */
 function fall(e, dt) {
@@ -22,6 +23,12 @@ function shadow(ctx, cam, e, rx = 7) {
   ellipse(ctx, cam.sx(e.x), e.y + cam.oy, Math.max(3, rx - e.z / 12), 2, SHADOW);
 }
 
+/** Pixel ring (ellipse outline), used for shockwaves. */
+function ring(ctx, cx, cy, rx, ry, color) {
+  ctx.fillStyle = color;
+  for (let a = 0; a < 6.283; a += 0.12) ctx.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), 2, 1);
+}
+
 /* ------------------------------------------------------------------ */
 /* Player                                                              */
 /* ------------------------------------------------------------------ */
@@ -30,20 +37,23 @@ export class Player extends Entity {
   constructor(hero, x, y) {
     super(x, y);
     this.hero = hero;
-    this.maxHp = 100;
-    this.hp = 100;
+    this.maxHp = this.hp = hero.hp;
+    this.joy = 20;
     this.state = 'idle';
     this.t = 0;
     this.anim = 0;
     this.inv = 0;
     this.stage = 0;
     this.comboT = 0;
+    this.tapT = 9;
+    this.tapDir = 0;
     this.hits = new Set();
   }
 
   set(state) {
     this.state = state;
     this.t = 0;
+    this.hits.clear();
   }
 
   update(dt, g) {
@@ -51,68 +61,133 @@ export class Player extends Entity {
     const h = this.hero;
     this.t += dt;
     this.anim += dt;
+    this.tapT += dt;
     if (this.inv > 0) this.inv -= dt;
     if (this.comboT > 0) this.comboT -= dt;
+    if (this.shootCd > 0) this.shootCd -= dt;
+    this.joy = Math.min(100, this.joy + dt * 2);
     const landed = fall(this, dt);
+    if (inp.pressed('shoot') && /idle|walk|run|jump/.test(this.state)) this.shoot(g);
 
     switch (this.state) {
       case 'idle':
-      case 'walk': {
+      case 'walk':
+      case 'run': {
         const mx = inp.axis('left', 'right');
         const my = inp.axis('up', 'down');
-        this.vx = mx * h.speed;
-        this.vy = my * h.speed * 0.6;
+        // double-tap a direction to sprint
+        for (const d of [-1, 1]) {
+          if (inp.pressed(d < 0 ? 'left' : 'right')) {
+            if (this.tapDir === d && this.tapT < 0.28) this.state = 'run';
+            this.tapDir = d;
+            this.tapT = 0;
+          }
+        }
+        if (this.state === 'run' && mx !== this.dir && mx !== 0) this.state = 'walk';
+        const running = this.state === 'run' && mx !== 0;
+        this.vx = mx * h.speed * (running ? 1.8 : 1);
+        this.vy = my * h.speed * (running ? 0.3 : 0.6);
         if (mx) this.dir = mx;
-        this.state = mx || my ? 'walk' : 'idle';
-        if (inp.pressed('attack')) this.attack(g);
-        else if (inp.pressed('jump')) {
+        if (!running) this.state = mx || my ? 'walk' : 'idle';
+        if (inp.pressed('attack')) {
+          if (running) {
+            this.set('dashatk');
+            g.sfx('swing');
+          } else this.attack(g);
+        } else if (inp.pressed('jump')) {
           this.set('jump');
-          this.vz = 215;
+          this.vz = h.jump;
           this.jk = false;
           g.sfx('jump');
         } else if (inp.pressed('special')) this.special(g);
         break;
       }
       case 'attack': {
-        const big = this.stage === 3;
-        const dur = big ? 0.34 : 0.22;
-        const on = big ? this.t > 0.1 && this.t < 0.2 : this.t > 0.05 && this.t < 0.13;
-        if (on) this.strike(g, (big ? 22 : 17) + h.reach, (big ? 14 : 8) * h.power, big);
-        if (inp.pressed('attack') && this.t > 0.06) this.queued = true;
-        if (this.t >= dur) {
+        const a = h.combo[this.stage - 1];
+        if (this.t > a.a && this.t < a.b) this.strike(g, a.reach, a.dmg, a.knock);
+        if (h.armor) this.vx = this.vy = 0;
+        if (inp.pressed('attack') && this.t > a.a) this.queued = true;
+        if (inp.pressed('special')) return this.special(g);
+        if (this.t >= a.dur) {
           this.set('idle');
           this.comboT = 0.3;
-          if (big) this.stage = 0;
+          if (this.stage >= h.combo.length) this.stage = 0;
           if (this.queued) this.attack(g);
           this.queued = false;
         }
         break;
       }
+      case 'dashatk':
+        // running shoulder-rush: slides forward, knocks down, breaks guards
+        this.vx = this.dir * h.speed * 2 * Math.max(0, 1 - this.t * 2.5);
+        this.vy = 0;
+        if (this.t < 0.3) this.strike(g, 16, 12, true, { brk: 1 });
+        if (this.t > 0.4) this.set('idle');
+        break;
       case 'jump': {
-        this.vx = approach(this.vx, inp.axis('left', 'right') * h.speed, 300 * dt);
+        if (Math.abs(this.vx) <= h.speed) this.vx = approach(this.vx, inp.axis('left', 'right') * h.speed, 300 * dt);
         this.vy = 0;
         if (inp.pressed('attack') && !this.jk) {
           this.jk = true;
           this.hits.clear();
           g.sfx('swing');
         }
-        if (this.jk && this.z > 2) this.strike(g, 19 + h.reach, 12 * h.power, true);
+        if (this.jk && this.z > 2) this.strike(g, h.air.reach, h.air.dmg, true, { brk: 1 });
         if (landed) this.set('idle');
         break;
       }
-      case 'spin': {
+      case 'cast': // Mochi: Joy Wave
         this.vx = this.vy = 0;
-        this.strike(g, 26, 12 * h.power, true, true);
-        if (this.t > 0.5) this.set('idle');
+        if (this.t > 0.15 && !this.fired) {
+          this.fired = true;
+          g.world.add(new LightWave(this.x + this.dir * 10, this.y, this.dir));
+          g.sfx('wave');
+        }
+        if (this.t > 0.4) this.set('idle');
         break;
-      }
-      case 'hurt': {
+      case 'zip': // Pip: Zoomies
+        this.vx = this.dir * 330;
+        this.vy = 0;
+        this.strike(g, 14, 14, true, { brk: 1 });
+        if (Math.floor(this.t * 60) % 3 === 0) g.world.add(new Ghost(this));
+        if (this.t > 0.38) {
+          this.vx = 0;
+          this.set('idle');
+        }
+        break;
+      case 'pound': // Cocoa: Ground Pound
+        this.vx = this.dir * 30;
+        this.vy = 0;
+        if (landed) {
+          g.world.add(new Shock(this.x, this.y, 56, 20, 'player'));
+          g.cam.shake(5, 0.35);
+          g.sfx('slam');
+          this.set('getup');
+          this.inv = 0.3;
+        }
+        break;
+      case 'cyclone': // Bramble: Twister, multi-hit + pulls enemies in
+        this.vx = inp.axis('left', 'right') * 30;
+        this.vy = inp.axis('up', 'down') * 20;
+        if (Math.floor(this.t / 0.15) !== this.tick) {
+          this.tick = Math.floor(this.t / 0.15);
+          this.hits.clear();
+        }
+        for (const e of g.enemies()) {
+          if (Math.abs(e.x - this.x) < 50 && Math.abs(e.y - this.y) < 16 && e.state !== 'dying') {
+            e.x += sign(this.x - e.x) * 40 * dt;
+            e.y += sign(this.y - e.y) * 20 * dt;
+          }
+        }
+        this.strike(g, 24, 5, this.t > 0.7, { spin: 1, brk: 1 });
+        if (this.t > 0.85) this.set('idle');
+        break;
+      case 'hurt':
         this.vx = approach(this.vx, 0, 200 * dt);
         this.vy = 0;
         if (this.t > 0.3) this.set('idle');
         break;
-      }
-      case 'down': {
+      case 'down':
         if (this.z === 0) this.vx = approach(this.vx, 0, 300 * dt);
         this.vy = 0;
         if (this.z === 0 && this.t > 1) {
@@ -123,7 +198,6 @@ export class Player extends Entity {
           }
         }
         break;
-      }
       case 'getup':
         this.vx = 0;
         if (this.t > 0.3) this.set('idle');
@@ -132,50 +206,67 @@ export class Player extends Entity {
 
     this.x += this.vx * dt;
     this.y = clamp(this.y + this.vy * dt, LANE_TOP, LANE_BOTTOM);
-    this.x = clamp(this.x, g.cam.x + 10, g.cam.x + W - 10);
+    this.x = clamp(this.x, g.cam.x + 10, Math.min(g.cam.x + W - 10, g.wallX || 1e9));
+  }
+
+  /** Joy Spark: a cheap homing shot every hero has (the only way to reach high targets). */
+  shoot(g) {
+    if (this.shootCd > 0) return;
+    if (this.joy < 5) return g.sfx('block');
+    this.joy -= 5;
+    this.shootCd = 0.28;
+    g.fireSpark(this);
   }
 
   attack(g) {
-    this.stage = this.comboT > 0 ? (this.stage % 3) + 1 : 1;
+    this.stage = this.comboT > 0 ? (this.stage % this.hero.combo.length) + 1 : 1;
     this.set('attack');
-    this.hits.clear();
     this.vx = this.vy = 0;
     g.sfx('swing');
   }
 
+  /** Each hero's special. Costs Joy, or a bit of health if the meter is low. */
   special(g) {
-    if (this.hp <= 8) return;
-    this.hp -= 6;
-    this.set('spin');
-    this.hits.clear();
-    this.inv = Math.max(this.inv, 0.5);
-    g.sfx('spin');
-    g.emit('player-special', { health: this.hp, maxHealth: this.maxHp });
+    if (this.joy >= JOY_COST) this.joy -= JOY_COST;
+    else if (this.hp > 12) this.hp -= 10;
+    else return;
+    const sp = this.hero.special;
+    this.queued = false;
+    this.fired = false;
+    this.tick = -1;
+    this.set(sp === 'wave' ? 'cast' : sp === 'dash' ? 'zip' : sp);
+    this.inv = Math.max(this.inv, sp === 'wave' ? 0.3 : 0.6);
+    if (sp === 'pound') this.vz = 260;
+    g.sfx(sp === 'wave' ? 'charge' : 'spin');
+    g.emit('player-special', { special: this.hero.specialName, joy: Math.round(this.joy), health: this.hp, maxHealth: this.maxHp });
   }
 
-  /** Check the attack box against every hittable thing. */
-  strike(g, reach, dmg, knock, spin) {
+  /** Check an attack box against everything hittable. */
+  strike(g, reach, dmg, knock, o = {}) {
     for (const t of g.targets()) {
       if (this.hits.has(t)) continue;
       if (Math.abs(t.y - this.y) > 9 || Math.abs(t.z - this.z) > 26) continue;
       const half = t.half || 6;
       const dx = (t.x - this.x) * this.dir;
-      const inRange = spin ? Math.abs(t.x - this.x) < reach + half : dx > -4 && dx < reach + half;
+      const inRange = o.spin ? Math.abs(t.x - this.x) < reach + half : dx > -4 && dx < reach + half;
       if (!inRange) continue;
-      const from = spin ? sign(t.x - this.x) || 1 : this.dir;
-      if (t.takeHit(g, Math.round(dmg), knock, from)) {
+      const from = o.spin ? sign(t.x - this.x) || 1 : this.dir;
+      const res = t.takeHit(g, dmg, knock, from, o.brk);
+      if (res) {
         this.hits.add(t);
-        g.onHit(t, knock);
+        g.onHit(t, knock, res === 'block' ? 0 : dmg);
       }
     }
   }
 
   takeHit(g, dmg, knock, from) {
-    if (this.inv > 0 || /down|getup|spin/.test(this.state)) return false;
+    if (this.inv > 0 || /down|getup|cyclone|zip|pound/.test(this.state)) return false;
     this.hp = Math.max(0, this.hp - dmg);
     g.emit('player-hit', { damage: dmg, health: this.hp, maxHealth: this.maxHp });
     g.sfx('hurt');
     g.sparks(this.x, this.y, this.z + 16, '#fff');
+    // Cocoa shrugs off light hits while swinging
+    if (this.hero.armor && this.state === 'attack' && !knock && this.hp > 0) return true;
     this.dir = -from;
     if (knock || this.hp <= 0) {
       this.set('down');
@@ -192,27 +283,36 @@ export class Player extends Entity {
   pose() {
     const st = this.state;
     const p = {};
-    if (st === 'walk') p.step = Math.sin(this.anim * 14) > 0 ? 1 : -1;
+    if (st === 'walk' || st === 'run') p.step = Math.sin(this.anim * (st === 'run' ? 24 : 14)) > 0 ? 1 : -1;
     else if (st === 'attack') {
-      if (this.stage === 3) p.kick = this.t > 0.08 && this.t < 0.24 ? 7 : 2;
-      else p.armF = this.t > 0.04 && this.t < 0.16 ? 7 : 2;
-    } else if (st === 'jump') {
+      const a = this.hero.combo[this.stage - 1];
+      const on = this.t > a.a - 0.03 && this.t < a.b + 0.04;
+      if (a.pose === 'kick') p.kick = on ? 7 : 2;
+      else p.armF = on ? 7 : 2;
+    } else if (st === 'dashatk' || st === 'zip') p.armF = 6;
+    else if (st === 'cast') p.armF = this.t > 0.12 ? 8 : 1;
+    else if (st === 'jump') {
       if (this.jk) p.kick = 7;
       else p.step = 1;
-    } else if (st === 'hurt') p.hurt = 1;
+    } else if (st === 'pound') p.kick = this.vz < 0 ? 0 : 3;
+    else if (st === 'hurt') p.hurt = 1;
     else if (st === 'down') {
       p.hurt = 1;
       p.lie = this.z < 6;
-    } else if (st === 'spin') p.spin = 1;
+    } else if (st === 'cyclone') p.spin = 1;
     return p;
   }
 
   draw(ctx, cam) {
     shadow(ctx, cam, this);
-    if (this.inv > 0 && this.state !== 'spin' && Math.floor(this.inv * 20) % 2) return;
-    const dir = this.state === 'spin' ? (Math.floor(this.t * 18) % 2 ? 1 : -1) : this.dir;
+    if (this.inv > 0 && !/cyclone|zip|cast|pound/.test(this.state) && Math.floor(this.inv * 20) % 2) return;
+    const dir = this.state === 'cyclone' ? (Math.floor(this.t * 18) % 2 ? 1 : -1) : this.dir;
     const bob = this.state === 'idle' && Math.sin(this.anim * 4) > 0.6 ? 1 : 0;
-    drawMonster(ctx, cam.sx(this.x), Math.round(this.y - this.z) + bob + cam.oy, dir, this.hero, this.pose());
+    const x = cam.sx(this.x);
+    const y = Math.round(this.y - this.z) + bob + cam.oy;
+    if (this.state === 'cyclone') ring(ctx, x, y - 6, 22, 6, '#cfe4ff');
+    if (this.state === 'cast' && this.t < 0.15) ring(ctx, x, y - 14, 14 - this.t * 60, 14 - this.t * 60, '#fff6b0');
+    drawMonster(ctx, x, y, dir, this.hero, this.pose());
   }
 }
 
@@ -221,24 +321,32 @@ export class Player extends Entity {
 /* ------------------------------------------------------------------ */
 
 const STATS = {
-  grunt: { hp: 30, speed: 38, dmg: 6, range: 15, pts: 100, s: 1, windup: 0.4 },
-  thrower: { hp: 26, speed: 34, dmg: 8, range: 15, pts: 150, s: 1, windup: 0.45 },
-  heavy: { hp: 70, speed: 26, dmg: 12, range: 20, pts: 300, s: 1.4, windup: 0.55, armor: 1 },
-  boss: { hp: 280, speed: 36, dmg: 14, range: 28, pts: 2000, s: 2, windup: 0.5, armor: 1 },
+  grunt: { hp: 32, speed: 42, dmg: 8, range: 15, pts: 100, s: 1, windup: 0.35 },
+  thrower: { hp: 26, speed: 36, dmg: 9, range: 15, pts: 150, s: 1, windup: 0.4 },
+  hopper: { hp: 22, speed: 58, dmg: 10, range: 13, pts: 150, s: 0.85, windup: 0.25 },
+  guard: { hp: 44, speed: 32, dmg: 10, range: 18, pts: 250, s: 1.1, windup: 0.45 },
+  heavy: { hp: 80, speed: 28, dmg: 14, range: 20, pts: 300, s: 1.4, windup: 0.5, armor: 1 },
+  boss: { hp: 340, speed: 38, dmg: 15, range: 28, pts: 3000, s: 2, windup: 0.45, armor: 1 },
 };
 
 export class Enemy extends Entity {
-  constructor(type, x, y) {
+  constructor(type, x, y, level = 0) {
     super(x, y);
     this.type = type;
     Object.assign(this, STATS[type]);
+    // later stages hit harder and take more punishment
+    const k = 1 + level * 0.18;
+    this.hp = Math.round(this.hp * k);
+    this.dmg = Math.round(this.dmg * k);
+    this.speed *= 1 + level * 0.06;
     this.maxHp = this.hp;
     this.half = 6 * this.s;
     this.pal = FAKE_PALETTES[type];
+    this.shield = type === 'guard';
     this.state = 'enter';
     this.t = 0;
     this.anim = Math.random() * 3;
-    this.cd = rand(0.6, 1.4);
+    this.cd = rand(0.5, 1.2);
     this.flash = 0;
     this.yOff = rand(-6, 6);
   }
@@ -246,123 +354,99 @@ export class Enemy extends Entity {
   set(state) {
     this.state = state;
     this.t = 0;
+    this.hitP = false;
   }
 
   get attacking() {
-    return this.state === 'windup' || this.state === 'strike';
+    return /windup|strike|crouch|leap|charge/.test(this.state);
+  }
+
+  get enraged() {
+    return this.type === 'boss' && this.hp < this.maxHp / 2;
+  }
+
+  /** Begin an attack of the given kind with its telegraph. */
+  begin(kind) {
+    this.atk = kind;
+    this.set('windup');
   }
 
   update(dt, g) {
     const p = g.player;
+    const rage = this.enraged ? 1.35 : 1;
     this.t += dt;
     this.anim += dt;
-    if (this.cd > 0) this.cd -= dt;
+    if (this.cd > 0) this.cd -= dt * rage;
     if (this.flash > 0) this.flash -= dt;
     const landed = fall(this, dt);
     const dx = p.x - this.x;
-    const dy = p.y + this.yOff * (this.type === 'thrower' ? 0 : 1) - this.y;
+    const ady = Math.abs(p.y - this.y);
+    const ranged = this.type === 'thrower' || this.type === 'hopper';
+    const keep = this.type === 'thrower' ? 95 : this.type === 'hopper' ? 60 : this.range - 2;
 
     switch (this.state) {
       case 'enter':
       case 'walk': {
         this.dir = sign(dx) || this.dir;
-        let tx, ty = p.y + this.yOff;
-        if (this.type === 'thrower') {
-          tx = p.x - sign(dx || 1) * 95;
-          ty = p.y;
-        } else tx = p.x - sign(dx || 1) * (this.range - 2);
-        // stay where the player can see (and reach) us; flip sides if squeezed
-        if (tx < g.cam.x + 14 || tx > g.cam.x + W - 14) {
-          tx = p.x + sign(dx || 1) * (this.type === 'thrower' ? 95 : this.range - 2);
-          tx = clamp(tx, g.cam.x + 14, g.cam.x + W - 14);
-        }
+        let tx = p.x - sign(dx || 1) * keep;
+        const ty = p.y + (ranged ? 0 : this.yOff);
+        // stay on screen; flip to the player's other side if squeezed
+        if (tx < g.cam.x + 14 || tx > g.cam.x + W - 14) tx = clamp(p.x + sign(dx || 1) * keep, g.cam.x + 14, g.cam.x + W - 14);
         const ex = tx - this.x;
         const ey = ty - this.y;
-        const sp = this.speed * (this.state === 'enter' ? 1.3 : 1);
+        const sp = this.speed * rage * (this.state === 'enter' ? 1.3 : 1);
         this.vx = Math.abs(ex) > 3 ? sign(ex) * sp : 0;
         this.vy = Math.abs(ey) > 2 ? sign(ey) * sp * 0.6 : 0;
         if (this.state === 'enter' && this.x > g.cam.x + 8 && this.x < g.cam.x + W - 8) this.set('walk');
         if (this.state !== 'walk' || this.cd > 0 || p.state === 'down') break;
-        const close = Math.abs(dy) < 5;
-        if (this.type === 'thrower' && close && Math.abs(dx) > 40) this.set('throw');
-        else if (this.type === 'boss' && close && Math.abs(dx) > 70) {
-          this.set('charge');
-          this.hitP = false;
-        } else if (close && Math.abs(dx) < this.range + 4 && (this.type === 'boss' || g.attackers() < 2)) {
-          this.set('windup');
-        }
+        this.think(g, Math.abs(dx), ady);
         break;
       }
       case 'windup':
         this.vx = this.vy = 0;
-        if (this.t > this.windup) {
+        if (this.t > this.windupFor()) {
           this.set('strike');
-          g.sfx('swing');
+          this.act(g);
         }
         break;
       case 'strike':
-        if (this.t < 0.15 && !this.hitP) {
-          const fx = (p.x - this.x) * this.dir;
-          if (fx > -4 && fx < this.range + 6 && Math.abs(p.y - this.y) < 8 && p.z < 18) {
-            this.hitP = p.takeHit(g, this.dmg, !!this.armor, this.dir);
-          }
-        }
-        if (this.t > 0.45) {
-          this.hitP = false;
-          this.cd = rand(0.8, 1.8);
-          this.set('walk');
-        }
+        this.resolve(g, p);
+        if (this.t > (this.atk === 'slam' ? 0.6 : 0.45)) this.recover(rand(0.6, 1.4));
         break;
-      case 'throw':
-        this.vx = this.vy = 0;
-        this.dir = sign(dx) || this.dir;
-        if (this.t > 0.45 && !this.thrown) {
-          this.thrown = true;
-          g.world.add(new Projectile(this.x + this.dir * 8, this.y, this.dir));
-          g.sfx('throw');
-        }
-        if (this.t > 0.8) {
-          this.thrown = false;
-          this.cd = rand(1.6, 2.8);
-          this.set('walk');
+      case 'leap': // hopper dive
+        if (!this.hitP && Math.abs(p.x - this.x) < 11 && ady < 8 && p.z < 20) this.hitP = p.takeHit(g, this.dmg, true, this.dir);
+        if (landed) {
+          this.vx = 0;
+          this.recover(rand(0.9, 1.6));
         }
         break;
       case 'charge': {
         this.vy = 0;
         if (this.t < 0.45) this.vx = 0; // telegraph
         else {
-          this.vx = this.dir * 170;
-          if (!this.hitP && Math.abs(p.x - this.x) < 14 && Math.abs(p.y - this.y) < 9 && p.z < 18) {
-            this.hitP = p.takeHit(g, 16, true, this.dir);
-          }
-          const out = this.x < g.cam.x + 14 || this.x > g.cam.x + W - 14;
-          if (this.t > 1.4 || out) {
-            this.cd = rand(1, 2);
-            this.hitP = false;
-            this.set('walk');
-          }
+          this.vx = this.dir * 175 * rage;
+          if (!this.hitP && Math.abs(p.x - this.x) < 14 && ady < 9 && p.z < 18) this.hitP = p.takeHit(g, this.dmg + 2, true, this.dir);
+          if (this.t > 1.4 || this.x < g.cam.x + 14 || this.x > g.cam.x + W - 14) this.recover(rand(0.8, 1.6));
         }
         break;
       }
       case 'hurt':
+      case 'stun':
         this.vx = approach(this.vx, 0, 200 * dt);
         this.vy = 0;
-        if (this.t > 0.3) this.set('walk');
+        if (this.t > (this.state === 'stun' ? 0.9 : 0.3)) this.set('walk');
         break;
       case 'down':
       case 'dying':
         this.vy = 0;
         if (this.z === 0) this.vx = approach(this.vx, 0, 300 * dt);
         if (landed) g.cam.shake(this.s > 1 ? 3 : 1.5, 0.12);
-        if (this.state === 'down' && this.z === 0 && this.t > 0.9) this.set('getup');
+        if (this.state === 'down' && this.z === 0 && this.t > 0.8) this.set('getup');
         if (this.state === 'dying' && this.t > 1.4) this.dead = true;
         break;
       case 'getup':
         this.vx = 0;
-        if (this.t > 0.4) {
-          this.cd = rand(0.3, 1);
-          this.set('walk');
-        }
+        if (this.t > 0.35) this.recover(rand(0.2, 0.8));
         break;
     }
 
@@ -371,8 +455,103 @@ export class Enemy extends Entity {
     if (this.state !== 'enter') this.x = clamp(this.x, g.cam.x - 30, g.cam.x + W + 30);
   }
 
-  takeHit(g, dmg, knock, from) {
+  recover(cd) {
+    this.cd = cd;
+    this.vx = 0;
+    this.set('walk');
+  }
+
+  /** Pick an attack. Each enemy type has its own menu. */
+  think(g, adx, ady) {
+    const r = Math.random();
+    const near = adx < this.range + 4 && ady < 5;
+    const lined = ady < 5;
+    const slots = this.type === 'boss' || g.attackers() < g.maxAttackers;
+    if (!slots) return;
+    switch (this.type) {
+      case 'grunt':
+        if (near) this.begin(r < 0.3 ? 'sweep' : 'punch');
+        break;
+      case 'thrower':
+        if (near) this.begin('punch');
+        else if (lined && adx > 40) this.begin(r < 0.5 ? 'lob' : 'throw');
+        else if (adx > 50 && ady < 30 && r < 0.02) this.begin('lob');
+        break;
+      case 'hopper':
+        if (near) this.begin('punch');
+        else if (lined && adx > 30 && adx < 110) this.begin('pounce');
+        break;
+      case 'guard':
+        if (near) this.begin(r < 0.5 ? 'bash' : 'punch');
+        break;
+      case 'heavy':
+        if (adx < 40 && ady < 12 && r < 0.35) this.begin('slam');
+        else if (near) this.begin('punch');
+        break;
+      case 'boss':
+        if (lined && adx > 70 && r < 0.6) {
+          this.set('charge');
+        } else if (r < 0.25) this.begin('slam');
+        else if (r < 0.5 && adx > 40) this.begin('volley');
+        else if (near) this.begin(r < 0.75 ? 'punch' : 'sweep');
+        break;
+    }
+  }
+
+  windupFor() {
+    const w = { slam: 0.7, volley: 0.5, pounce: 0.35, sweep: 0.3, bash: 0.4 }[this.atk] || this.windup;
+    return this.enraged ? w * 0.7 : w;
+  }
+
+  /** The instant an attack fires (projectiles, shockwaves, leaps). */
+  act(g) {
+    const p = g.player;
+    g.sfx('swing');
+    if (this.atk === 'throw') g.world.add(new Projectile(this.x + this.dir * 8, this.y, this.dir, this.dmg));
+    else if (this.atk === 'lob') g.world.add(new Projectile(this.x, this.y, this.dir, this.dmg, p.x, p.y));
+    else if (this.atk === 'volley') {
+      for (const off of [-36, 0, 36]) g.world.add(new Projectile(this.x, this.y, this.dir, this.dmg - 4, p.x + off, clamp(p.y + rand(-8, 8), LANE_TOP, LANE_BOTTOM)));
+    } else if (this.atk === 'slam') {
+      g.world.add(new Shock(this.x + this.dir * 10, this.y, this.type === 'boss' ? 70 : 44, this.dmg, 'enemy'));
+      g.cam.shake(4, 0.3);
+      g.sfx('slam');
+    } else if (this.atk === 'pounce') {
+      this.state = 'leap';
+      this.vz = 190;
+      this.vx = clamp((p.x - this.x) / 0.65, -160, 160);
+    }
+  }
+
+  /** Melee hit check during the strike window. */
+  resolve(g, p) {
+    if (this.hitP || this.t > 0.15 || !/punch|sweep|bash/.test(this.atk)) return;
+    const fx = (p.x - this.x) * this.dir;
+    if (fx < -4 || fx > this.range + 6 || Math.abs(p.y - this.y) > 8) return;
+    if (this.atk === 'sweep') {
+      // low kick: jump over it!
+      if (p.z < 4) this.hitP = p.takeHit(g, this.dmg, true, this.dir);
+    } else if (p.z < 18) {
+      this.hitP = p.takeHit(g, this.dmg, this.atk === 'bash' || !!this.armor, this.dir);
+    }
+  }
+
+  takeHit(g, dmg, knock, from, brk) {
     if (this.state === 'dying' || this.state === 'getup' || (this.state === 'down' && this.z === 0)) return false;
+    // Guards block from the front until broken by a finisher, jump kick, dash or special
+    if (this.shield && from === -this.dir && this.state !== 'stun' && !this.attacking) {
+      if (!knock && !brk) {
+        this.flash = 0.05;
+        this.x -= from * -3;
+        g.sfx('block');
+        return 'block';
+      }
+      this.shield = false;
+      this.set('stun');
+      this.vx = from * 50;
+      g.sfx('crate');
+      g.world.add(new Popup(this.x, this.y, 'BREAK!', '#ffb02a'));
+      return true;
+    }
     this.hp -= dmg;
     this.flash = 0.08;
     if (this.hp <= 0) {
@@ -386,7 +565,7 @@ export class Enemy extends Entity {
       this.vz = 140;
       this.vx = from * 70;
       this.dir = -from;
-    } else if (!(this.armor && (this.attacking || this.state === 'charge'))) {
+    } else if (!(this.armor && this.attacking)) {
       this.set('hurt');
       this.vx = from * 40;
       this.dir = -from;
@@ -399,47 +578,81 @@ export class Enemy extends Entity {
     if (this.state === 'dying' && this.t > 0.8 && Math.floor(this.t * 20) % 2) return;
     const st = this.state;
     const pose = { s: this.s, fake: 1, hat: this.type === 'boss', flash: this.flash > 0 };
+    const blink = Math.floor(this.t * 16) % 2 === 0;
     if (st === 'walk' || st === 'enter') {
       if (this.vx || this.vy) pose.step = Math.sin(this.anim * 12) > 0 ? 1 : -1;
     } else if (st === 'windup') {
-      pose.armF = 1;
-      pose.flash = Math.floor(this.t * 16) % 2 === 0 && this.t > this.windup - 0.2;
-    } else if (st === 'strike') pose.armF = this.t < 0.2 ? 7 : 3;
-    else if (st === 'throw') pose.armF = this.t > 0.4 ? 6 : 0;
+      if (this.atk === 'sweep') pose.kick = 1;
+      else if (this.atk !== 'slam') pose.armF = 1;
+      pose.flash = blink && this.t > this.windupFor() - 0.2;
+    } else if (st === 'strike') {
+      if (this.atk === 'sweep') pose.kick = this.t < 0.2 ? 7 : 2;
+      else pose.armF = this.t < 0.2 ? 7 : 3;
+    } else if (st === 'leap') pose.armF = 5;
     else if (st === 'charge') {
       pose.step = Math.sin(this.anim * 24) > 0 ? 1 : -1;
       pose.armF = this.t > 0.45 ? 5 : 0;
-      if (this.t < 0.45) pose.flash = Math.floor(this.t * 16) % 2 === 0;
-    } else if (st === 'hurt') pose.hurt = 1;
+      if (this.t < 0.45) pose.flash = blink;
+    } else if (st === 'hurt' || st === 'stun') pose.hurt = 1;
     else if (st === 'down' || st === 'dying') {
       pose.hurt = 1;
       pose.lie = this.z < 6;
     }
     const x = cam.sx(this.x);
     const y = Math.round(this.y - this.z) + cam.oy;
+    // slam telegraph: arms up + warning ring on the ground
+    if (st === 'windup' && this.atk === 'slam') ring(ctx, x, this.y + cam.oy, this.type === 'boss' ? 70 : 44, (this.type === 'boss' ? 70 : 44) / 3.5, blink ? '#ff5a6a' : '#802030');
     drawMonster(ctx, x, y, this.dir, this.pal, pose);
-    if (st === 'throw' && this.t < 0.45) drawBox(ctx, x, y - 36 * this.s + 4, 7);
+    if (st === 'windup' && /throw|lob|volley/.test(this.atk)) drawBox(ctx, x, y - 36 * this.s + 4, 7);
+    if (st === 'stun' && blink) drawText(ctx, '?', x, y - 44 * this.s, '#ffd84a', 1, 'center');
+    if (this.shield && !pose.lie) {
+      // cardboard shield held in front
+      const sx = x + this.dir * 7;
+      ctx.fillStyle = '#8a6a3a';
+      ctx.fillRect(sx - 3, y - 20, 6, 16);
+      ctx.fillStyle = '#b8945a';
+      ctx.fillRect(sx - 2, y - 19, 4, 14);
+      ctx.fillStyle = '#ffd84a';
+      ctx.fillRect(sx - 1, y - 14, 2, 4);
+    }
   }
 }
 
 /* ------------------------------------------------------------------ */
-/* Props                                                               */
+/* Projectiles & effects                                               */
 /* ------------------------------------------------------------------ */
 
+/** Thrown mystery box: straight, or lobbed in an arc at (tx, ty). */
 export class Projectile extends Entity {
-  constructor(x, y, dir) {
+  constructor(x, y, dir, dmg, tx, ty) {
     super(x, y);
     this.z = 14;
-    this.vx = dir * 120;
+    this.dmg = dmg;
     this.life = 3;
+    if (tx == null) this.vx = dir * 125;
+    else {
+      this.lob = true;
+      this.vz = 200;
+      const T = 0.78;
+      this.vx = (tx - x) / T;
+      this.vy = (ty - y) / T;
+    }
   }
 
   update(dt, g) {
     this.life -= dt;
     this.x += this.vx * dt;
+    this.y += this.vy * dt;
     const p = g.player;
-    if (Math.abs(p.x - this.x) < 8 && Math.abs(p.y - this.y) < 6 && p.z < 22) {
-      if (p.takeHit(g, 8, false, sign(this.vx))) this.dead = true;
+    if (this.lob) {
+      if (fall(this, dt)) {
+        this.dead = true;
+        g.sfx('crate');
+        for (let i = 0; i < 5; i++) g.world.add(new Particle(this.x, this.y, 2, rand(-50, 50), rand(40, 90), '#7d55b8', 2, 0.4));
+        if (Math.abs(p.x - this.x) < 12 && Math.abs(p.y - this.y) < 8 && p.z < 8) p.takeHit(g, this.dmg, false, sign(this.vx) || 1);
+      }
+    } else if (Math.abs(p.x - this.x) < 8 && Math.abs(p.y - this.y) < 6 && p.z < 22) {
+      if (p.takeHit(g, this.dmg, false, sign(this.vx))) this.dead = true;
     }
     if (this.life <= 0) this.dead = true;
   }
@@ -449,6 +662,107 @@ export class Projectile extends Entity {
     drawBox(ctx, cam.sx(this.x), Math.round(this.y - this.z) + cam.oy, 7);
   }
 }
+
+/** Mochi's Joy Wave: a growing crescent of happy light. */
+export class LightWave extends Entity {
+  constructor(x, y, dir) {
+    super(x, y);
+    this.dir = dir;
+    this.vx = dir * 210;
+    this.t = 0;
+    this.hits = new Set();
+    this.layer = 8;
+  }
+
+  update(dt, g) {
+    this.t += dt;
+    this.x += this.vx * dt;
+    const reach = 8 + this.t * 18;
+    for (const e of g.targets()) {
+      if (this.hits.has(e) || Math.abs(e.x - this.x) > 10 + (e.half || 6) || Math.abs(e.y - this.y) > reach) continue;
+      if (e.takeHit(g, 18, true, this.dir, true)) {
+        this.hits.add(e);
+        g.onHit(e, true, 18);
+      }
+    }
+    if (Math.random() < 0.6) g.world.add(new Particle(this.x, this.y + rand(-4, 4), rand(4, 24), -this.vx * 0.2, rand(10, 50), Math.random() < 0.5 ? '#fff6b0' : '#ff9ed2', 1, 0.4));
+    if (this.t > 1.1) this.dead = true;
+  }
+
+  draw(ctx, cam) {
+    const x = cam.sx(this.x);
+    const h = Math.round(10 + this.t * 14);
+    const cols = ['#ff9ed2', '#9ff0ff', '#ffe66b', '#ffffff'];
+    cols.forEach((c, k) => {
+      ctx.fillStyle = c;
+      for (let i = -h; i <= h; i++) {
+        const bend = (1 - (i / h) ** 2) * 7;
+        ctx.fillRect(Math.round(x + this.dir * (bend + k * 2 - 6)), this.y - 14 + Math.round(i * 0.8) + cam.oy, 2, 1);
+      }
+    });
+  }
+}
+
+/** Expanding ground shockwave. Hurts whoever is on the ground and not its owner. */
+export class Shock extends Entity {
+  constructor(x, y, radius, dmg, owner) {
+    super(x, y);
+    this.r = radius;
+    this.dmg = dmg;
+    this.owner = owner;
+    this.t = 0;
+    this.hits = new Set();
+    this.layer = -1;
+  }
+
+  update(dt, g) {
+    this.t += dt;
+    const cur = this.r * Math.min(1, this.t / 0.3);
+    const list = this.owner === 'player' ? g.targets() : [g.player];
+    for (const e of list) {
+      if (this.hits.has(e) || e.z > 4) continue;
+      const d = Math.hypot(e.x - this.x, (e.y - this.y) * 3.5);
+      if (d > cur) continue;
+      this.hits.add(e);
+      const from = sign(e.x - this.x) || 1;
+      if (this.owner === 'player') {
+        if (e.takeHit(g, this.dmg, true, from, true)) g.onHit(e, true, this.dmg);
+      } else e.takeHit(g, this.dmg, true, from);
+    }
+    if (this.t > 0.4) this.dead = true;
+  }
+
+  draw(ctx, cam) {
+    const cur = this.r * Math.min(1, this.t / 0.3);
+    const c = this.owner === 'player' ? '#ffe66b' : '#ff5a6a';
+    ring(ctx, cam.sx(this.x), this.y + cam.oy, cur, cur / 3.5, c);
+    ring(ctx, cam.sx(this.x), this.y + cam.oy, cur * 0.7, cur / 5, '#fff');
+  }
+}
+
+/** Afterimage for Pip's Zoomies. */
+class Ghost extends Entity {
+  constructor(p) {
+    super(p.x, p.y - 0.5);
+    this.z = p.z;
+    this.dir = p.dir;
+    this.hero = p.hero;
+    this.t = 0;
+  }
+  update(dt) {
+    this.t += dt;
+    if (this.t > 0.15) this.dead = true;
+  }
+  draw(ctx, cam) {
+    ctx.globalAlpha = 0.4;
+    drawMonster(ctx, cam.sx(this.x), Math.round(this.y - this.z) + cam.oy, this.dir, this.hero, { armF: 6 });
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Props                                                               */
+/* ------------------------------------------------------------------ */
 
 export class Crate extends Entity {
   constructor(x, y) {
@@ -460,7 +774,8 @@ export class Crate extends Entity {
     this.dead = true;
     g.sfx('crate');
     for (let i = 0; i < 8; i++) g.world.add(new Particle(this.x, this.y, 6, rand(-60, 60), rand(60, 140), i % 2 ? '#7d55b8' : '#ffd84a', 2));
-    g.world.add(new Pickup(this.x, this.y + 1, Math.random() < 0.6 ? 'candy' : 'star'));
+    const r = Math.random();
+    g.world.add(new Pickup(this.x, this.y + 1, r < 0.5 ? 'candy' : r < 0.75 ? 'joy' : 'star'));
     g.addScore(50);
     return true;
   }
@@ -494,7 +809,17 @@ export class Pickup extends Entity {
     const y = this.y - 5 - Math.round(Math.abs(Math.sin(this.t * 4)) * 3) + cam.oy;
     ellipse(ctx, x, this.y + cam.oy, 4, 1, SHADOW);
     if (this.kind === 'candy') drawCandy(ctx, x, y);
-    else drawStar(ctx, x, y, this.t);
+    else if (this.kind === 'star') drawStar(ctx, x, y, this.t);
+    else {
+      // joy heart
+      ctx.fillStyle = '#ffe66b';
+      ctx.fillRect(x - 4, y - 3, 3, 3);
+      ctx.fillRect(x + 1, y - 3, 3, 3);
+      ctx.fillRect(x - 4, y - 1, 8, 2);
+      ctx.fillRect(x - 2, y + 1, 4, 2);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x - 3, y - 2, 1, 1);
+    }
   }
 }
 
