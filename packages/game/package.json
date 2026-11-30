@@ -1,0 +1,37 @@
+{
+  "name": "labubu-brawler",
+  "version": "0.1.0",
+  "description": "A 2.5D pixel beat-'em-up starring fuzzy monsters, packaged as a <labubu-brawler> web component that emits game events.",
+  "type": "module",
+  "main": "./dist/labubu-brawler.js",
+  "module": "./dist/labubu-brawler.js",
+  "types": "./dist/labubu-brawler.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/labubu-brawler.d.ts",
+      "default": "./dist/labubu-brawler.js"
+    },
+    "./element": {
+      "types": "./dist/labubu-brawler.d.ts",
+      "default": "./dist/element.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "./dist/labubu-brawler.js"
+  ],
+  "keywords": [
+    "web-component",
+    "custom-element",
+    "game",
+    "beat-em-up",
+    "pixel-art",
+    "canvas"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@labubu-brawler/engine": "0.1.0"
+  }
+}

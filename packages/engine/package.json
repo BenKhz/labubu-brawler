@@ -1,0 +1,16 @@
+{
+  "name": "@labubu-brawler/engine",
+  "version": "0.1.0",
+  "description": "A tiny dependency-free canvas engine for 2.5D pixel brawlers and other mini games.",
+  "type": "module",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "sideEffects": false,
+  "license": "MIT"
+}

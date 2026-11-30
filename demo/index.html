@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Labubu Brawler demo</title>
+  <style>
+    body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #140a24; color: #eadcff; }
+    main { max-width: 1280px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) 300px; }
+    h1 { grid-column: 1 / -1; margin: 0; font-size: 20px; }
+    labubu-brawler { max-width: none; border-radius: 6px; overflow: hidden; }
+    aside { display: grid; gap: 12px; align-content: start; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stats div { background: #22143b; border-radius: 6px; padding: 8px; }
+    .stats b { display: block; font-size: 20px; color: #ffd84a; font-variant-numeric: tabular-nums; }
+    button, select { font: inherit; background: #3a2458; color: #fff; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; }
+    #log { background: #0c0618; border-radius: 6px; padding: 8px; height: 320px; overflow: auto; font: 12px/1.5 ui-monospace, monospace; margin: 0; }
+    #log span { color: #f39ac0; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>&lt;labubu-brawler&gt; demo</h1>
+    <labubu-brawler id="game"></labubu-brawler>
+    <aside>
+      <div class="stats">
+        <div>Score<b id="score">0</b></div>
+        <div>Lives<b id="lives">-</b></div>
+        <div>Health<b id="hp">-</b></div>
+        <div>State<b id="state">title</b></div>
+      </div>
+      <div class="row">
+        <select id="hero">
+          <option value="mochi">Mochi</option>
+          <option value="pip">Pip</option>
+          <option value="cocoa">Cocoa</option>
+          <option value="bramble">Bramble</option>
+        </select>
+        <button id="start">Start</button>
+        <button id="pause">Pause</button>
+        <button id="resume">Resume</button>
+        <button id="mute">Mute</button>
+      </div>
+      <pre id="log"></pre>
+    </aside>
+  </main>
+
+  <script type="module">
+    import { EVENTS } from '../packages/game/dist/labubu-brawler.js';
+
+    const game = document.getElementById('game');
+    const log = document.getElementById('log');
+    const $ = (id) => document.getElementById(id);
+
+    // Log every event the component emits (except the noisy score ticks).
+    for (const type of EVENTS) {
+      game.addEventListener(type, (e) => {
+        if (type !== 'score-change') {
+          log.insertAdjacentHTML('afterbegin', `<span>${type}</span> ${JSON.stringify(e.detail)}\n`);
+        }
+      });
+    }
+
+    game.addEventListener('score-change', (e) => ($('score').textContent = e.detail.score));
+    game.addEventListener('game-start', (e) => ($('lives').textContent = e.detail.lives));
+    game.addEventListener('life-lost', (e) => ($('lives').textContent = e.detail.lives));
+    game.addEventListener('player-hit', (e) => ($('hp').textContent = e.detail.health));
+    game.addEventListener('player-heal', (e) => ($('hp').textContent = e.detail.health));
+    game.addEventListener('level-start', () => ($('hp').textContent = 100));
+    game.addEventListener('state-change', (e) => ($('state').textContent = e.detail.state));
+
+    $('start').onclick = () => game.start({ character: $('hero').value });
+    $('pause').onclick = () => game.pause();
+    $('resume').onclick = () => { game.focus(); game.resume(); };
+    $('mute').onclick = () => { game.muted = !game.muted; $('mute').textContent = game.muted ? 'Unmute' : 'Mute'; };
+  </script>
+</body>
+</html>

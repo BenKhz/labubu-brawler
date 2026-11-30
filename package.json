@@ -1,0 +1,16 @@
+{
+  "name": "labubu-brawler-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --serve",
+    "size": "node scripts/build.mjs --size"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
