@@ -84,6 +84,11 @@ export class Player extends Entity {
           }
         }
         if (this.state === 'run' && mx !== this.dir && mx !== 0) this.state = 'walk';
+        // held sprint (Shift, or the touch joystick pushed to its rim)
+        if (inp.down('sprint') && mx) {
+          this.state = 'run';
+          this.dir = mx;
+        }
         const running = this.state === 'run' && mx !== 0;
         this.vx = mx * h.speed * (running ? 1.8 : 1);
         this.vy = my * h.speed * (running ? 0.3 : 0.6);

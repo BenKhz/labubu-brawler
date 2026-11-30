@@ -29,6 +29,7 @@ export interface LabubuBrawlerEventMap {
   'story-card': CustomEvent<{ level: number | null; title: string; text: string }>;
   'boss-part-destroyed': CustomEvent<{ part: string; remaining: number }>;
   'boss-phase': CustomEvent<{ phase: number }>;
+  'fullscreen-change': CustomEvent<{ fullscreen: boolean }>;
 }
 
 export declare class LabubuBrawler extends HTMLElement {
@@ -43,6 +44,9 @@ export declare class LabubuBrawler extends HTMLElement {
   readonly lives: number;
   readonly highScore: number;
   muted: boolean;
+  /** Toggle fullscreen (native where supported, CSS overlay otherwise). */
+  toggleFullscreen(force?: boolean): Promise<void>;
+  readonly fullscreen: boolean;
 
   addEventListener<K extends keyof LabubuBrawlerEventMap>(
     type: K,

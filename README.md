@@ -52,11 +52,12 @@ Want a different tag name, or no auto-registration? Import from `labubu-brawler/
 | `level` | Starting stage, 1 to 4 (4 is the final boss). |
 | `muted` | Silence sound effects and music. |
 | `touch-controls` | `on` forces the on-screen pad, `off` hides it. By default it shows on touch devices. |
+| `fullscreen` | Set by `toggleFullscreen()`. Uses the Fullscreen API where available, otherwise a fixed full-viewport overlay (iPhone Safari). |
 | `global-keys` | Listen for keys on `window` instead of only while the element has focus (also disables pause-on-blur). |
 
 ### Methods and properties
 
-`start({ character?, level? })`, `pause()`, `resume()`, `reset()` (back to title), and read-only `state`, `score`, `lives`, `highScore`. `muted` is a settable boolean.
+`start({ character?, level? })`, `pause()`, `resume()`, `reset()` (back to title), `toggleFullscreen(force?)`, and read-only `state`, `score`, `lives`, `highScore`. `muted` is a settable boolean.
 
 ### Events
 
@@ -87,6 +88,7 @@ Every event bubbles and is `composed`, so it crosses shadow roots. The list is e
 | `game-over` | `{ score, level, highScore }` |
 | `game-win` | `{ score, highScore }` |
 | `pause` / `resume` | `{}` |
+| `fullscreen-change` | `{ fullscreen }` |
 
 TypeScript types (including a typed `addEventListener`) ship in `dist/labubu-brawler.d.ts`.
 
@@ -101,6 +103,9 @@ TypeScript types (including a typed `addEventListener`) ship in `dist/labubu-bra
 | Special (unique per hero; costs 40 Joy, or health if Joy is low) | C or L |
 | Joy Spark (homing shot, costs a little Joy) | V or U |
 | Start / pause / skip title card | Enter, P or Esc |
+| Hold to sprint | Shift |
+
+On touch screens: drag anywhere on the left half for a circle-in-circle joystick (push to the rim to sprint); Z / X / C / V buttons sit bottom-right; START and fullscreen are top-right. Tip: if the page puts the element inside an ancestor with `z-index` or `transform`, lift that ancestor while `[fullscreen]` is set so the overlay fallback can cover the page.
 
 | Hero | Health | Speed | Combo | Special |
 | --- | --- | --- | --- | --- |

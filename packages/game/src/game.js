@@ -13,6 +13,7 @@ export const KEYS = {
   jump: ['KeyK', 'KeyX'],
   special: ['KeyL', 'KeyC'],
   shoot: ['KeyU', 'KeyV'],
+  sprint: ['ShiftLeft', 'ShiftRight'],
   start: ['Enter', 'KeyP', 'Escape'],
 };
 
