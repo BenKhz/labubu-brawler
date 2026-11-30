@@ -118,6 +118,8 @@ Enemies: Grunt (punch or low sweep you can jump), Thrower (straight or lobbed bo
 
 ## The engine
 
+New to game engines? [packages/engine/GUIDE.md](packages/engine/GUIDE.md) walks through every piece: what it does, why it matters and how it works.
+
 `@labubu-brawler/engine` is game-agnostic and meant to be reused for future mini games:
 
 - `Loop` fixed-timestep update with per-frame render
