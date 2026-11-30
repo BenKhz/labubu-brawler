@@ -207,6 +207,15 @@ export class Player extends Entity {
     this.x += this.vx * dt;
     this.y = clamp(this.y + this.vy * dt, LANE_TOP, LANE_BOTTOM);
     this.x = clamp(this.x, g.cam.x + 10, Math.min(g.cam.x + W - 10, g.wallX || 1e9));
+
+    // sprint feedback: dust kicked up behind the feet + fading afterimages
+    if (this.state === 'run' && this.vx) {
+      if (Math.random() < 0.5) g.world.add(new Particle(this.x - this.dir * 5, this.y + 0.5, 1, -this.dir * rand(20, 50), rand(20, 50), '#d8c8b8', 2, 0.35));
+      if ((this.ghostT = (this.ghostT || 0) + dt) > 0.07) {
+        this.ghostT = 0;
+        g.world.add(new Ghost(this, 'run'));
+      }
+    }
   }
 
   /** Joy Spark: a cheap homing shot every hero has (the only way to reach high targets). */
@@ -311,6 +320,15 @@ export class Player extends Entity {
     const x = cam.sx(this.x);
     const y = Math.round(this.y - this.z) + bob + cam.oy;
     if (this.state === 'cyclone') ring(ctx, x, y - 6, 22, 6, '#cfe4ff');
+    if (this.state === 'run' && this.vx) {
+      // speed lines streaming off the back
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 4; i++) {
+        const len = 6 + ((this.anim * 60 + i * 7) % 10);
+        const ly = y - 6 - i * 6 - (i % 2);
+        ctx.fillRect(this.dir > 0 ? x - 10 - len : x + 10, ly, len, 1);
+      }
+    }
     if (this.state === 'cast' && this.t < 0.15) ring(ctx, x, y - 14, 14 - this.t * 60, 14 - this.t * 60, '#fff6b0');
     drawMonster(ctx, x, y, dir, this.hero, this.pose());
   }
@@ -742,11 +760,12 @@ export class Shock extends Entity {
 
 /** Afterimage for Pip's Zoomies. */
 class Ghost extends Entity {
-  constructor(p) {
+  constructor(p, mode) {
     super(p.x, p.y - 0.5);
     this.z = p.z;
     this.dir = p.dir;
     this.hero = p.hero;
+    this.mode = mode;
     this.t = 0;
   }
   update(dt) {
@@ -754,8 +773,8 @@ class Ghost extends Entity {
     if (this.t > 0.15) this.dead = true;
   }
   draw(ctx, cam) {
-    ctx.globalAlpha = 0.4;
-    drawMonster(ctx, cam.sx(this.x), Math.round(this.y - this.z) + cam.oy, this.dir, this.hero, { armF: 6 });
+    ctx.globalAlpha = this.mode ? 0.3 - this.t : 0.4;
+    drawMonster(ctx, cam.sx(this.x), Math.round(this.y - this.z) + cam.oy, this.dir, this.hero, this.mode ? { step: 1 } : { armF: 6 });
     ctx.globalAlpha = 1;
   }
 }

@@ -71,6 +71,12 @@
     game.addEventListener('level-start', () => ($('hp').textContent = 100));
     game.addEventListener('state-change', (e) => ($('state').textContent = e.detail.state));
 
+    // ?level=4&hero=cocoa jumps straight into a stage
+    const q = new URLSearchParams(location.search);
+    if (q.get('level')) {
+      game.addEventListener('brawler-ready', () => game.start({ character: q.get('hero') || $('hero').value, level: +q.get('level') }), { once: true });
+    }
+
     $('start').onclick = () => game.start({ character: $('hero').value });
     $('pause').onclick = () => game.pause();
     $('resume').onclick = () => { game.focus(); game.resume(); };
