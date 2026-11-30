@@ -55,6 +55,15 @@ export declare class LabubuBrawler extends HTMLElement {
 export declare const EVENTS: readonly (keyof LabubuBrawlerEventMap)[];
 export declare function define(tag?: string): CustomElementConstructor;
 
+export interface Hero { id: HeroId; name: string; m: string; s: string; blurb: string; hp: number; speed: number; jump: number; special: string; specialName: string; stats: [number, number, number] }
+export interface Level { name: string; theme: number; length: number; card: string[]; mech?: boolean }
+export declare const HEROES: Hero[];
+export declare const LEVELS: Level[];
+export declare const ENDING: string[][];
+export declare const FAKE_PALETTES: Record<'grunt' | 'thrower' | 'hopper' | 'guard' | 'heavy' | 'boss', { m: string; s: string; c: string; eye: string }>;
+/** Draw a monster sprite at feet position (x, y). Useful for promo art. */
+export declare function drawMonster(ctx: CanvasRenderingContext2D, x: number, y: number, dir: 1 | -1, palette: { m: string; s: string; c?: string; eye?: string }, pose?: Record<string, unknown>): void;
+
 declare global {
   interface HTMLElementTagNameMap {
     'labubu-brawler': LabubuBrawler;
