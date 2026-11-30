@@ -640,7 +640,7 @@ export class Game {
     });
     if (Math.floor(t * 2) % 2) drawText(ctx, 'PRESS ENTER', W / 2, 144, '#fff', 1, 'center', '#000');
     drawText(ctx, 'ARROWS MOVE  Z ATTACK  X JUMP  C SPECIAL  V SHOOT', W / 2, 158, '#cbb8e8', 1, 'center');
-    drawText(ctx, 'DOUBLE-TAP TO RUN, RUN + Z TO RUSH', W / 2, 166, '#9b8ab8', 1, 'center');
+    drawText(ctx, 'HOLD SHIFT TO RUN, RUN + Z TO RUSH', W / 2, 166, '#9b8ab8', 1, 'center');
     drawText(ctx, 'HI ' + this.hi, W / 2, 6, '#fff', 1, 'center');
   }
 
