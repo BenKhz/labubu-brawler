@@ -1,6 +1,6 @@
 export type PlayerKind = 'human' | 'cpu';
 export type CpuLevel = 'easy' | 'normal' | 'hard';
-export type WeaponId = 'snowball' | 'slush' | 'flurry' | 'cone' | 'icicle' | 'drift';
+export type WeaponId = 'snowball' | 'slush' | 'flurry' | 'cone' | 'icicle' | 'drift' | 'avalanche' | 'yellow';
 export type GameState = 'title' | 'lobby' | 'play' | 'paused' | 'round-over' | 'match-over';
 
 export interface PlayerInfo {
@@ -27,9 +27,9 @@ export interface SnowedEarthEventMap {
   /** A projectile landed (or left the field, with `miss: true`). */
   impact: CustomEvent<{ x: number; y: number; radius: number; weapon: WeaponId | 'snowlet'; player: number; hits: { player: number; damage: number }[]; miss?: boolean }>;
   'terrain-change': CustomEvent<{ kind: 'crater' | 'build'; x: number; y: number; radius: number; pixels: number }>;
-  'player-hit': CustomEvent<{ player: number; name: string; damage: number; health: number; maxHealth: number; by: number | null; self: boolean; cause: 'snow' | 'fall' }>;
+  'player-hit': CustomEvent<{ player: number; name: string; damage: number; health: number; maxHealth: number; by: number | null; self: boolean; cause: 'snow' | 'fall' | 'melt' }>;
   'player-fall': CustomEvent<{ player: number; name: string; distance: number; damage: number }>;
-  'player-eliminated': CustomEvent<{ player: number; name: string; by: number | null; cause: 'snow' | 'fall'; remaining: number }>;
+  'player-eliminated': CustomEvent<{ player: number; name: string; by: number | null; cause: 'snow' | 'fall' | 'melt'; remaining: number }>;
   'turn-end': CustomEvent<{ player: number; name: string }>;
   'round-end': CustomEvent<{ round: number; winner: number | null; name: string | null; standings: PlayerInfo[] }>;
   'match-end': CustomEvent<{ winner: number | null; name: string | null; standings: PlayerInfo[]; rounds: number }>;

@@ -14,7 +14,7 @@ import { joinRoom } from 'trystero';
  *    floating-point drift between browsers can never snowball.
  *  - The host runs the CPU critters, and takes over anyone who disconnects.
  */
-const APP_ID = 'labubuisnotsatan/snowed-earth/v1';
+const APP_ID = 'labubuisnotsatan/snowed-earth/v2'; // bump when the protocol or weapons change
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export const makeCode = () => Array.from({ length: 4 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
@@ -161,11 +161,11 @@ export class Net {
   /** Live aim preview, throttled to ~12 messages a second and only on change. */
   aim(turn, p) {
     const now = performance.now();
-    const key = [turn, Math.round(p.x * 2), Math.round(p.y), Math.round(p.angle), Math.round(p.power), p.weapon].join();
+    const key = [turn, Math.round(p.x * 2), Math.round(p.y), Math.round(p.angle), Math.round(p.power), p.weapon, Math.round(p.fuel ?? 0)].join();
     if (key === this.lastAimKey || now - this.lastAim < 80) return;
     this.lastAim = now;
     this.lastAimKey = key;
-    this.send({ t: 'aim', turn, player: p.index, x: p.x, y: p.y, angle: p.angle, power: p.power, weapon: p.weapon });
+    this.send({ t: 'aim', turn, player: p.index, x: p.x, y: p.y, angle: p.angle, power: p.power, weapon: p.weapon, fuel: Math.round(p.fuel ?? 0) });
   }
 
   shot(m) {

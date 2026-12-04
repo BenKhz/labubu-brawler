@@ -9,6 +9,8 @@ export const WEAPONS = [
   { id: 'cone', name: 'SNOW CONE', ammo: 2, r: 7, dmg: 22, size: 3, color: '#ffd6ec', split: 5, blurb: 'BURSTS AT THE TOP' },
   { id: 'icicle', name: 'ICICLE', ammo: 2, r: 8, dmg: 30, size: 1, color: '#cfeaff', dig: 34, blurb: 'DRILLS THEN POPS' },
   { id: 'drift', name: 'SNOW DRIFT', ammo: 2, r: 15, dmg: 0, size: 3, color: '#ffffff', build: true, blurb: 'BUILDS A SNOW WALL' },
+  { id: 'avalanche', name: 'AVALANCHE', ammo: 2, r: 16, dmg: 48, size: 2, color: '#e8f6ff', roll: 46, blurb: 'ROLLS, GROWS, THEN BOOM' },
+  { id: 'yellow', name: 'YELLOW SNOW', ammo: 2, r: 6, dmg: 12, size: 2, color: '#f2d94a', stain: 18, blurb: "DON'T EAT IT. IT BURNS." },
 ];
 
 /** Sub-munition spawned by the snow cone. */

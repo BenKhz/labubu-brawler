@@ -52,7 +52,7 @@ game.netOptions = { config: { turnConfig: [{ urls: 'turn:turn.example.com:3478',
 | --- | --- | --- |
 | Aim (angle) | Left / Right | Press and drag on the field: direction from your critter |
 | Power | Up / Down (or W / S) | Drag distance |
-| Walk (limited fuel per turn) | A / D | WALK button (walks toward your aim) |
+| Walk (limited fuel per turn, also for 3 s after throwing) | A / D | WALK button (toward your aim; away from it after the throw) |
 | Change weapon | Q / E (or Tab) | WPN button |
 | Throw | Space / Enter | THROW button |
 | Pause | P / Esc | II button |
@@ -69,6 +69,10 @@ Tap a tiny step, hold to sweep faster. On the title screen use the arrows to set
 | Snow Cone | 2 | Bursts into five snowlets at the top of its arc. |
 | Icicle | 2 | Drills through snow, then pops. Good for digging under cover. |
 | Snow Drift | 2 | Builds a mound of snow instead of destroying it. |
+| Avalanche | 2 | Lands, then rolls along the ground in its travel direction (following slopes and growing) until it runs out, hits a wall or bowls into a critter. Then a big blast. |
+| Yellow Snow | 2 | Small splat that stains about 36 px of the snow surface yellow. A critter that starts its turn in it takes 7 burn damage (`cause: 'melt'`). It fades a stage every turn and melts away (taking that snow with it) after 4 turns. |
+
+After you throw you get about **3 seconds to keep walking** (Worms style) with whatever is left on your walk meter; press throw again to end the turn early. The walk meter shows in the HUD and under the active critter. Every impact pops a big comic sound effect (PIFF! WHAP! SPLORP! KA-SPLOOSH!).
 
 ## Attributes
 
@@ -109,7 +113,7 @@ All bubble and are `composed`. `EVENTS` exports the full list; `src/snowed-earth
 | `fire` | `{ player, name, weapon, angle, power, wind, ammo }` |
 | `impact` | `{ x, y, radius, weapon, player, hits: [{ player, damage }], miss? }` |
 | `terrain-change` | `{ kind: 'crater' \| 'build', x, y, radius, pixels }` |
-| `player-hit` | `{ player, name, damage, health, maxHealth, by, self, cause: 'snow' \| 'fall' }` |
+| `player-hit` | `{ player, name, damage, health, maxHealth, by, self, cause: 'snow' \| 'fall' \| 'melt' }` |
 | `player-fall` | `{ player, name, distance, damage }` |
 | `player-eliminated` | `{ player, name, by, cause, remaining }` |
 | `turn-end` | `{ player, name }` |

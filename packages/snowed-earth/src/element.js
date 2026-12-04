@@ -245,9 +245,10 @@ export class SnowedEarth extends HTMLElement {
         b.classList.add('on');
         if (a === 'pause') return this.game.state === 'paused' ? this.resume() : this.pause();
         if (a === 'walk') {
-          // walk toward where you're aiming
+          // walk toward where you're aiming; after the throw, retreat away from it
           const p = this.game.current;
-          this._walk = p && p.angle > 90 ? 'walkL' : 'walkR';
+          const away = this.game.phase === 'resolve';
+          this._walk = p && (p.angle > 90) !== away ? 'walkL' : 'walkR';
           return input.press(this._walk);
         }
         input.press(a);

@@ -8,7 +8,9 @@ const HUD_H = 12;
 
 /** Gravity (px/s^2), launch speed per power point, wind acceleration per wind point. */
 export const PHYSICS = { gravity: 150, speedPerPower: 3, windAccel: 4, maxWind: 10 };
-const FUEL = 36; // pixels a critter may walk per turn
+const FUEL = 44; // pixels a critter may walk per turn (before and after the throw)
+const RETREAT = 3; // seconds to keep walking after a throw
+const BURN = 7; // damage for starting a turn in yellow snow
 const FALL_SAFE = 14; // falls shorter than this are free
 const MAX_HP = 100;
 
@@ -27,7 +29,22 @@ export const KEYS = {
 
 // Terrain materials (index into PALETTE).
 const SNOW = 1, PACKED = 2, ICE = 3, ROCK = 4, DRIFT = 5;
-const PALETTE = ['', '#f2f7ff', '#d3e2f4', '#9db9de', '#5d5675', '#ffffff'];
+// Yellow snow ages one stage per turn (fresh -> nearly melted), then melts away.
+const YELLOW = [6, 7, 8, 9];
+const isYellow = (m) => m >= YELLOW[0] && m <= YELLOW[3];
+const PALETTE = ['', '#f2f7ff', '#d3e2f4', '#9db9de', '#5d5675', '#ffffff', '#f2d94a', '#ecd65e', '#e6d88a', '#e8e4bc'];
+
+/** Comic sound effects for hits, by size. */
+const WORDS = {
+  direct: ['BONK!', 'WHAP!', 'THWAK!', 'BOFF!'],
+  small: ['PIFF!', 'PAF!', 'FWUMP!', 'SPLAT!', 'PLAP!'],
+  medium: ['SPLORP!', 'THWUMP!', 'SPLOOSH!', 'WHUMPF!'],
+  big: ['KA-SPLOOSH!', 'KER-THWUMP!', 'KA-BLOOF!', 'SPLA-DOOM!'],
+  yellow: ['SPLORP!', 'SPLURT!', 'SPLOOT!'],
+  build: ['FWOOMP!', 'FLUMP!'],
+  melt: ['SIZZLE!', 'HSSSS!', 'EWWW!'],
+  fall: ['OOF!', 'THUD!'],
+};
 
 const THEMES = [
   { name: 'DUSK', sky: ['#1c1838', '#55407a', '#e08aa0'], far: '#4a4778', near: '#6a5f96', stars: 0.5, moon: '#ffe9c4' },
@@ -77,6 +94,8 @@ class Projectile extends Entity {
     this.trail = [];
     this.digLeft = weapon.dig || 0;
     this.digging = false;
+    this.rolling = false;
+    this.blocking = true; // the turn waits for this
   }
 
   update(dt, g) {
@@ -100,6 +119,7 @@ class Projectile extends Entity {
       if (this.digLeft <= 0 || this.y > H) return this.burst(g);
       return;
     }
+    if (this.rolling) return this.roll(h, g);
     this.vx += g.wind * PHYSICS.windAccel * h;
     this.vy += PHYSICS.gravity * h;
     this.x += this.vx * h;
@@ -124,8 +144,45 @@ class Projectile extends Entity {
         g.sfx('drill');
         return;
       }
+      if (this.w.roll) {
+        // avalanche: land and start rolling the way it was flying
+        this.rolling = true;
+        this.rollDir = this.vx < 0 ? -1 : 1;
+        this.rollLeft = this.w.roll;
+        this.y = g.terrain.surface(Math.round(this.x), Math.round(this.y) - 8) - 1;
+        this.vy = 0;
+        g.sfx('roll');
+        return;
+      }
       this.burst(g);
     }
+  }
+
+  /** Avalanche: roll along the surface, following slopes, until it runs out, hits a wall or a critter. */
+  roll(h, g) {
+    const nx = this.x + this.rollDir * 48 * h;
+    if (nx < 1 || nx > W - 2) return this.burst(g);
+    const top = g.terrain.surface(Math.round(nx), Math.round(this.y) - 5) - 1;
+    if (top < this.y - 4) return this.burst(g); // too steep: smack into it
+    this.x = nx;
+    this.rollLeft -= 48 * h;
+    if (top > this.y + 0.5) {
+      // ground drops away: tumble down
+      this.vy = Math.min(this.vy + PHYSICS.gravity * h, 140);
+      this.y = Math.min(top, this.y + this.vy * h);
+    } else {
+      this.y = top;
+      this.vy = 0;
+    }
+    if (this.y > H) {
+      this.dead = true;
+      return g.onMiss(this);
+    }
+    for (const p of g.players) {
+      if (!p.alive || (p === this.owner && this.t < 0.4)) continue;
+      if (Math.abs(this.x - p.x) <= 5 && this.y >= p.y - 13 && this.y <= p.y + 1) return this.burst(g, p);
+    }
+    if (this.rollLeft <= 0) this.burst(g);
   }
 
   splitUp(g) {
@@ -153,7 +210,14 @@ class Projectile extends Entity {
     }
     ctx.globalAlpha = 1;
     if (this.w.dig) drawIcicle(ctx, this.x, this.y, this.vx, this.vy);
-    else drawBall(ctx, this.x, this.y, this.w.size, this.w.color);
+    else if (this.rolling) {
+      // a snowball that grows as it rolls, with a tumbling highlight
+      const s = this.w.size + Math.floor(((this.w.roll - this.rollLeft) / this.w.roll) * 3);
+      drawBall(ctx, this.x, this.y - s, s + 1, this.w.color);
+      const a = (this.x / (s + 1)) * this.rollDir;
+      ctx.fillStyle = '#9db9de';
+      ctx.fillRect(Math.round(this.x + Math.cos(a) * s * 0.6), Math.round(this.y - s + Math.sin(a) * s * 0.6), 1, 1);
+    } else drawBall(ctx, this.x, this.y, this.w.size, this.w.color);
     if (this.y < HUD_H + 2) {
       // off the top of the screen: show where it is
       const x = clamp(Math.round(this.x), 2, W - 3);
@@ -235,6 +299,95 @@ class Popup extends Entity {
   }
   draw(ctx) {
     drawText(ctx, this.text, this.x, this.y, this.color, 1, 'center', '#1d1830');
+  }
+}
+
+/** Yellow snow spreading out from where it landed, staining the top of the snow. */
+class Stain extends Entity {
+  constructor(x, y, reach) {
+    super(x, y);
+    this.reach = reach;
+    this.done = -1;
+    this.t = 0;
+    this.blocking = true;
+  }
+  update(dt, g) {
+    this.t += dt;
+    const r = Math.min(this.reach, Math.floor(this.t * 50));
+    for (let d = this.done + 1; d <= r; d++) {
+      const thick = d < this.reach - 6 ? 4 : d < this.reach - 2 ? 3 : 2;
+      this.paint(g, Math.round(this.x) - d, thick);
+      if (d) this.paint(g, Math.round(this.x) + d, thick);
+    }
+    this.done = r;
+    if (r >= this.reach) this.dead = true;
+  }
+  paint(g, x, thick) {
+    if (x < 0 || x >= W) return;
+    const top = g.terrain.surface(x, Math.max(HUD_H, Math.round(this.y) - 24));
+    if (top >= H || Math.abs(top - this.y) > 24) return;
+    for (let y = top; y < top + thick; y++) if (g.terrain.solid(x, y)) g.terrain.set(x, y, YELLOW[0]);
+  }
+}
+
+/** A big cartoon sound effect over a jagged comic burst. */
+class ComicPop extends Entity {
+  constructor(x, y, text, scale = 2, ink = '#e8344e') {
+    super(x, y);
+    this.layer = 7;
+    this.text = text;
+    this.scale = scale;
+    this.ink = ink;
+    this.t = 0;
+    this.spin = Math.random() * 6;
+    this.tw = textWidth(text, scale);
+    this.x = clamp(x, this.tw / 2 + 8, W - this.tw / 2 - 8);
+    this.y = clamp(y, HUD_H + 14, H - 14);
+  }
+  update(dt) {
+    this.t += dt;
+    this.y -= 6 * dt;
+    if (this.t > 0.95) this.dead = true;
+  }
+  draw(ctx) {
+    const t = this.t;
+    // pop in past full size, settle, then fade
+    const k = t < 0.1 ? t / 0.1 * 1.25 : t < 0.18 ? 1.25 - ((t - 0.1) / 0.08) * 0.25 : 1;
+    ctx.globalAlpha = t > 0.7 ? Math.max(0, 1 - (t - 0.7) / 0.25) : 1;
+    const cx = Math.round(this.x), cy = Math.round(this.y);
+    const rx = (this.tw / 2 + 7) * k, ry = (this.scale * 3.5 + 6) * k;
+    const spikes = 11, spin = this.spin;
+    const burst = (grow, color) => {
+      ctx.fillStyle = color;
+      const R = Math.ceil(Math.max(rx, ry) * (1.3 + grow));
+      for (let dy = -R; dy <= R; dy++) {
+        let run = null;
+        for (let dx = -R; dx <= R + 1; dx++) {
+          let inside = false;
+          if (dx <= R) {
+            const a = Math.atan2(dy, dx);
+            const tri = Math.abs(((((a + spin) / (Math.PI * 2)) * spikes) % 1 + 1) % 1 - 0.5) * 2; // 0 at a spike tip, 1 between
+            const f = 1.3 - tri * 0.35 + grow;
+            const ex = dx / rx, ey = dy / ry;
+            inside = ex * ex + ey * ey <= f * f;
+          }
+          if (inside && run === null) run = dx;
+          if (!inside && run !== null) {
+            ctx.fillRect(cx + run, cy + dy, dx - run, 1);
+            run = null;
+          }
+        }
+      }
+    };
+    burst(0.12, '#1d1830');
+    burst(0, '#ffd84a');
+    burst(-0.45, '#fff6c8');
+    if (t > 0.04) {
+      const wob = t < 0.3 ? Math.round(Math.sin(t * 60)) : 0;
+      const s = this.scale + (t < 0.12 ? 1 : 0);
+      drawText(ctx, this.text, cx + wob, cy - Math.round(s * 2.5), this.ink, s, 'center', '#1d1830');
+    }
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -512,6 +665,7 @@ export class Game {
     p.fuel = FUEL;
     this.phase = 'aim';
     this.phaseT = 0;
+    this.retreatT = 0;
     this.shots = 0;
     this.aimQuietT = 0;
     this.aimDirty = false;
@@ -520,6 +674,40 @@ export class Game {
     this.lastAimSent = '';
     this.emit('turn-start', { player: p.index, name: p.name, kind: p.kind, wind: this.wind, angle: Math.round(p.angle), power: Math.round(p.power), weapon: WEAPONS[p.weapon].id, fuel: p.fuel });
     this.sfx('turn');
+    this.meltYellow(p);
+  }
+
+  /**
+   * Start of a turn: the critter whose turn it is gets burned if it's standing in
+   * yellow snow, then every yellow pixel ages a stage (the oldest melt away).
+   * Deterministic, and it all lives in the terrain, so online snapshots carry it.
+   */
+  meltYellow(p) {
+    const t = this.terrain;
+    let found = false;
+    for (let y = Math.round(p.y) - 12; y <= Math.round(p.y) + 2 && !found; y++) for (let dx = -4; dx <= 4; dx++) if (isYellow(t.get(p.x + dx, y))) found = true;
+    let any = false;
+    const d = t.data;
+    for (let i = 0; i < d.length; i++) {
+      const m = d[i];
+      if (!isYellow(m)) continue;
+      any = true;
+      d[i] = m === YELLOW[3] ? 0 : m + 1;
+    }
+    if (any) t.dirty = true;
+    if (found && p.alive) {
+      this.pop(p.x, p.y - 26, 'melt');
+      this.burstParticles(p.x, p.y - 2, 8, '#f2d94a', 30);
+      this.sfx('sizzle');
+      this.damage(p, BURN, null, 'melt');
+    }
+  }
+
+  /** Big comic word over an impact. */
+  pop(x, y, kind, scale) {
+    const list = WORDS[kind] || WORDS.small;
+    const sc = scale ?? (kind === 'big' || kind === 'direct' ? 3 : 2);
+    this.world.add(new ComicPop(x, y, pick(list), sc, kind === 'melt' || kind === 'yellow' ? '#7a4a00' : kind === 'build' ? '#3a5f9a' : '#e8344e'));
   }
 
   /** Fire the current critter's weapon (also used by the element's `fire()`). */
@@ -540,6 +728,7 @@ export class Game {
     }
     this.phase = 'resolve';
     this.phaseT = 0;
+    this.retreatT = RETREAT; // Worms-style: a few seconds to scurry off after throwing
     if (this.net && !fromNet) this.net.shot({ turn: this.turnNo, player: p.index, x: p.x, y: p.y, angle: p.angle, power: p.power, weapon: WEAPONS.indexOf(w) });
     this.emit('fire', { player: p.index, name: p.name, weapon: w.id, angle: Math.round(p.angle), power: Math.round(p.power), wind: this.wind, ammo: p.ammo[p.weapon] === Infinity ? null : p.ammo[p.weapon] });
     this.sfx('fire');
@@ -599,6 +788,7 @@ export class Game {
       const n = this.terrain.fill(x, y, w.r, DRIFT);
       for (const p of keep) for (let dy = 1; dy <= 14; dy++) for (let dx = -4; dx <= 4; dx++) if (this.terrain.get(p.x + dx, p.y - dy) === DRIFT) this.terrain.set(p.x + dx, p.y - dy, 0);
       this.burstParticles(x, y, 16, '#fff', 60);
+      this.pop(x, y - 10, 'build');
       this.sfx('build');
       this.emit('impact', { x: Math.round(x), y: Math.round(y), radius: w.r, weapon: w.id, player: owner.index, hits: [] });
       this.emit('terrain-change', { kind: 'build', x: Math.round(x), y: Math.round(y), radius: w.r, pixels: n });
@@ -619,6 +809,13 @@ export class Game {
       hits.push({ player: p.index, damage: dmg });
       this.damage(p, dmg, owner, 'snow');
     }
+    if (w.stain) {
+      this.world.add(new Stain(x, y, w.stain));
+      this.burstParticles(x, y, 14, '#f2d94a', 50);
+      this.sfx('splorp');
+    }
+    const kind = w.stain ? 'yellow' : direct ? 'direct' : w.r >= 15 ? 'big' : w.r >= 10 || hits.length ? 'medium' : 'small';
+    this.pop(x, y - 12 - w.r * 0.5, kind);
     this.emit('impact', { x: Math.round(x), y: Math.round(y), radius: w.r, weapon: w.id, player: owner.index, hits });
     if (removed) this.emit('terrain-change', { kind: 'crater', x: Math.round(x), y: Math.round(y), radius: w.r, pixels: removed });
   }
@@ -627,7 +824,7 @@ export class Game {
     p.hp = Math.max(0, p.hp - dmg);
     p.hurtT = 0.4;
     if (by && by !== p) by.damageDealt = (by.damageDealt || 0) + dmg;
-    this.world.add(new Popup(p.x, p.y - 22, '-' + dmg, cause === 'fall' ? '#ffd84a' : '#ff8fa0'));
+    this.world.add(new Popup(p.x, p.y - 22, '-' + dmg, cause === 'fall' ? '#ffd84a' : cause === 'melt' ? '#f2d94a' : '#ff8fa0'));
     this.emit('player-hit', { player: p.index, name: p.name, damage: dmg, health: p.hp, maxHealth: MAX_HP, by: by ? by.index : null, self: by === p, cause });
     this.sfx('hurt');
     if (p.hp <= 0) this.eliminate(p, by, cause);
@@ -686,7 +883,10 @@ export class Game {
           if (dist > FALL_SAFE) {
             const dmg = Math.round((dist - FALL_SAFE) * 0.7);
             this.emit('player-fall', { player: p.index, name: p.name, distance: Math.round(dist), damage: dmg });
-            if (dmg > 0) this.damage(p, dmg, null, 'fall');
+            if (dmg > 0) {
+              if (dmg >= 8) this.pop(p.x, p.y - 26, 'fall', 2);
+              this.damage(p, dmg, null, 'fall');
+            }
           }
           this.sfx('land');
           break;
@@ -746,6 +946,8 @@ export class Game {
     else if (has('flurry') && roll < 0.3) weapon = 'flurry';
     else if (has('cone') && roll > 0.85) weapon = 'cone';
     else if (best.score > 40 && has('icicle')) weapon = 'icicle';
+    else if (best.score < 16 && has('yellow') && roll > 0.7) weapon = 'yellow';
+    else if (best.score < 25 && has('avalanche') && roll > 0.55) weapon = 'avalanche';
     return {
       target: t.index,
       angle: clamp(Math.round(best.angle + (Math.random() * 2 - 1) * err[1]), 0, 180),
@@ -871,7 +1073,8 @@ export class Game {
     }
 
     if (this.phase === 'resolve') {
-      const busy = this.world.entities.some((e) => e instanceof Projectile) || settling || falling;
+      this.retreat(dt);
+      const busy = this.world.entities.some((e) => e.blocking) || settling || falling || this.retreatT > 0;
       if (busy) this.phaseT = Math.min(this.phaseT, 0);
       if (!busy && this.phaseT > 0.6) {
         if (this.net && !this.net.isHost) this.phase = 'wait';
@@ -889,6 +1092,32 @@ export class Game {
         this.endTurn();
       }
     }
+  }
+
+  /** After the throw: a few seconds to keep walking with whatever is left on the walk meter. */
+  retreat(dt) {
+    const p = this.current;
+    if (!p) return;
+    p.walking = false;
+    if (this.retreatT > 0) {
+      this.retreatT -= dt;
+      if (!p.alive) this.retreatT = 0;
+      else if (p.control === 'local') {
+        const d = this.input.axis('walkL', 'walkR');
+        if (d) this.walk(p, d, dt);
+        if (p.fuel <= 0 || (this.input.pressed('fire') && this.phaseT > 0.3)) this.retreatT = 0;
+      } else if (p.control === 'ai') {
+        // CPU: scuttle a few steps away from where it threw
+        const plan = this.plan || (this.plan = {});
+        if (plan.retreat == null) plan.retreat = Math.min(p.fuel ?? 0, 10 + Math.random() * 10);
+        const before = p.x;
+        if (plan.retreat > 0 && this.phaseT > 0.3) this.walk(p, p.angle > 90 ? 1 : -1, dt);
+        plan.retreat -= Math.abs(p.x - before);
+        if (this.phaseT > 0.3 && (plan.retreat <= 0 || p.x === before)) this.retreatT = 0;
+      }
+      // remote critters: positions arrive through remoteAimUpdate; wait out the window
+    }
+    if (this.net && p.control !== 'remote') this.net.aim(this.turnNo, p);
   }
 
   humanAim(p, dt) {
@@ -963,10 +1192,12 @@ export class Game {
   /** Live aim preview from the network (cosmetic; the shot message is authoritative). */
   remoteAimUpdate(m) {
     const p = this.current;
-    if (this.state !== 'play' || this.phase !== 'aim' || m.turn !== this.turnNo || !p || p.index !== m.player || p.control !== 'remote') return;
+    if (this.state !== 'play' || (this.phase !== 'aim' && this.phase !== 'resolve') || m.turn !== this.turnNo || !p || p.index !== m.player || p.control !== 'remote') return;
     p.walking = Math.abs(p.x - m.x) > 0.01;
     p.x = m.x;
     p.y = m.y;
+    if (m.fuel != null) p.fuel = m.fuel;
+    if (this.phase === 'resolve') return; // after the throw only the retreat walk matters
     p.angle = m.angle;
     p.power = m.power;
     if (p.ammo[m.weapon] > 0) p.weapon = m.weapon;
@@ -1137,6 +1368,9 @@ export class Game {
       case 'win': [523, 659, 784, 1047].forEach((f, i) => s.tone('square', f, f, 0.14, 0.22, i * 0.12)); break;
       case 'blip': s.tone('square', 700, 900, 0.04, 0.15); break;
       case 'tick': s.tone('square', 1200, 1200, 0.015, 0.06); break;
+      case 'roll': s.noise(0.5, 0.3, 300); s.tone('triangle', 90, 60, 0.5, 0.25); break;
+      case 'splorp': s.tone('sine', 500, 90, 0.25, 0.4); s.noise(0.2, 0.3, 1500); break;
+      case 'sizzle': s.noise(0.6, 0.3, 4000); break;
     }
   }
 
@@ -1207,7 +1441,21 @@ export class Game {
     ctx.fillRect(hx, hy, bw, 2);
     ctx.fillStyle = p.hp > 50 ? '#7cf0a0' : p.hp > 25 ? '#ffd84a' : '#ff5a6a';
     ctx.fillRect(hx, hy, Math.ceil((bw * p.hp) / MAX_HP), 2);
-    if (this.net && p.control === 'local' && !active) drawText(ctx, 'YOU', p.x, hy - 7, p.team.b, 1, 'center', '#1d1830');
+    // walk meter, while this critter can still walk (aiming or retreating)
+    const retreating = this.state === 'play' && this.phase === 'resolve' && this.current === p && this.retreatT > 0;
+    if (active || retreating) {
+      ctx.fillStyle = '#1d1830';
+      ctx.fillRect(hx - 1, hy + 2, bw + 2, 3);
+      ctx.fillStyle = '#3a2f55';
+      ctx.fillRect(hx, hy + 3, bw, 1);
+      ctx.fillStyle = (p.fuel ?? 0) > FUEL * 0.25 ? '#8fd0ff' : '#ff8fa0';
+      ctx.fillRect(hx, hy + 3, Math.ceil((bw * (p.fuel ?? 0)) / FUEL), 1);
+    }
+    if (retreating && (p.fuel ?? 0) > 0) {
+      const flash = (this.time * 6) % 2 < 1.4;
+      if (flash) drawText(ctx, 'RUN! ' + Math.ceil(this.retreatT), p.x, hy - 8, '#ffd84a', 1, 'center', '#1d1830');
+    }
+    if (this.net && p.control === 'local' && !active && !retreating) drawText(ctx, 'YOU', p.x, hy - 7, p.team.b, 1, 'center', '#1d1830');
     if (active) {
       // bouncing marker + aim guide
       const by = hy - 6 - (Math.sin(this.time * 6) > 0 ? 1 : 0);
@@ -1244,12 +1492,17 @@ export class Game {
       const ammo = p.ammo[p.weapon] === Infinity ? '' : ' X' + p.ammo[p.weapon];
       drawText(ctx, w.name + ammo, x, 3, '#ffd84a');
       x += textWidth(w.name + ammo) + 6;
-      // fuel pips
-      if (p.control === 'local') {
+      // walk meter
+      if (x + 46 < W - 62) {
+        const f = clamp((p.fuel ?? 0) / FUEL, 0, 1);
+        drawText(ctx, 'WALK', x, 3, '#9d93c0');
+        ctx.fillStyle = '#1d1830';
+        ctx.fillRect(x + 17, 2, 26, 7);
         ctx.fillStyle = '#3a2f55';
-        ctx.fillRect(x, 4, 18, 3);
-        ctx.fillStyle = '#8fd0ff';
-        ctx.fillRect(x, 4, Math.round((18 * (p.fuel ?? 0)) / FUEL), 3);
+        ctx.fillRect(x + 18, 3, 24, 5);
+        ctx.fillStyle = f > 0.25 ? '#8fd0ff' : '#ff8fa0';
+        ctx.fillRect(x + 18, 3, Math.ceil(24 * f), 5);
+        if (this.phase === 'resolve' && this.retreatT > 0 && f > 0) drawText(ctx, 'RUN!', x + 46, 3, '#ffd84a');
       }
     }
     // wind
