@@ -1,1 +1,1 @@
-import{g as a,h as b,i as c}from"./chunks/chunk-CQZNQOXD.js";import"./chunks/chunk-IHRIUEAN.js";export{a as EVENTS,b as SnowedEarth,c as define};
+import{h as a,i as b,j as c}from"./chunks/chunk-BKHY4M7J.js";import"./chunks/chunk-IHRIUEAN.js";export{a as EVENTS,b as SnowedEarth,c as define};

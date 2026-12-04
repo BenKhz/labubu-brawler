@@ -30,6 +30,8 @@ const configs = GAMES.map(({ pkg, name, splitting = false }) => {
       minify: true,
       target: 'es2020',
       legalComments: 'none',
+      // e.g. __SNOWED_VERSION__ for snowed-earth: the package.json version, shown in-game
+      define: { [`__${name.split('-')[0].toUpperCase()}_VERSION__`]: JSON.stringify(JSON.parse(readFileSync(`${pkg}/package.json`, 'utf8')).version) },
       logLevel: 'info',
     },
   };

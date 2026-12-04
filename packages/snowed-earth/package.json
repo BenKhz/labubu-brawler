@@ -1,6 +1,6 @@
 {
   "name": "snowed-earth",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "A turn-based pixel snowball artillery game with destructible terrain, packaged as a <snowed-earth> web component that emits game events.",
   "type": "module",
   "main": "./dist/snowed-earth.js",

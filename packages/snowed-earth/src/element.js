@@ -1,4 +1,4 @@
-import { Game, W, H } from './game.js';
+import { Game, W, H, VERSION } from './game.js';
 import { WEAPONS } from './weapons.js';
 // The networking code (and Trystero) loads on demand, so offline play stays small.
 const loadNet = () => import('./net.js').then((m) => m.Net);
@@ -83,6 +83,7 @@ const PAD = `
     <button data-a="next" class="sm" aria-label="Next weapon">WPN</button>
     <button data-a="fire" aria-label="Throw">THROW</button>
     <button data-a="walk" class="sm" aria-label="Walk toward aim">WALK</button>
+    <button data-a="jump" class="sm" aria-label="Jump">JUMP</button>
   </div>
 </div>
 <div class="net" hidden part="online-panel">
@@ -107,6 +108,9 @@ const PAD = `
  * muted, touch-controls ("on" | "off"), global-keys, fullscreen.
  */
 export class SnowedEarth extends HTMLElement {
+  /** Package version, e.g. "0.3.0". */
+  static version = VERSION;
+
   static get observedAttributes() {
     return ['muted', 'global-keys'];
   }
@@ -156,7 +160,7 @@ export class SnowedEarth extends HTMLElement {
     this.game.run();
     setTimeout(() => {
       if (!this.game) return;
-      this.dispatchEvent(new CustomEvent('snowed-ready', { detail: { events: EVENTS, weapons: WEAPONS.map((w) => w.id) }, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent('snowed-ready', { detail: { events: EVENTS, weapons: WEAPONS.map((w) => w.id), version: VERSION }, bubbles: true, composed: true }));
       if (this.getAttribute('room')) this.join(this.getAttribute('room')).catch(() => {});
       else if (this.hasAttribute('autostart')) this.start();
     });

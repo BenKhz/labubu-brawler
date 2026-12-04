@@ -8,8 +8,11 @@ const HUD_H = 12;
 
 /** Gravity (px/s^2), launch speed per power point, wind acceleration per wind point. */
 export const PHYSICS = { gravity: 150, speedPerPower: 3, windAccel: 4, maxWind: 10 };
-const FUEL = 44; // pixels a critter may walk per turn (before and after the throw)
-const RETREAT = 3; // seconds to keep walking after a throw
+const FUEL = 90; // pixels a critter may walk per turn (before and after the throw)
+const RETREAT = 4; // seconds to keep walking after a throw
+const JUMP = { vy: -72, vx: 42, cost: 10 }; // a short hop: ~17px high, ~38px forward
+const VERSION = typeof __SNOWED_VERSION__ !== 'undefined' ? __SNOWED_VERSION__ : 'dev';
+export { VERSION };
 const BURN = 7; // damage for starting a turn in yellow snow
 const FALL_SAFE = 14; // falls shorter than this are free
 const MAX_HP = 100;
@@ -21,6 +24,7 @@ export const KEYS = {
   down: ['ArrowDown', 'KeyS'],
   walkL: ['KeyA'],
   walkR: ['KeyD'],
+  jump: ['ShiftLeft', 'ShiftRight', 'KeyJ'],
   prev: ['KeyQ'],
   next: ['KeyE', 'Tab'],
   fire: ['Space', 'Enter'],
@@ -32,7 +36,12 @@ const SNOW = 1, PACKED = 2, ICE = 3, ROCK = 4, DRIFT = 5;
 // Yellow snow ages one stage per turn (fresh -> nearly melted), then melts away.
 const YELLOW = [6, 7, 8, 9];
 const isYellow = (m) => m >= YELLOW[0] && m <= YELLOW[3];
-const PALETTE = ['', '#f2f7ff', '#d3e2f4', '#9db9de', '#5d5675', '#ffffff', '#f2d94a', '#ecd65e', '#e6d88a', '#e8e4bc'];
+// Scenery materials: houses and Christmas trees are stamped into the terrain, so they block shots and get blasted like snow.
+const WALLS = [10, 11, 12], ROOFS = [13, 14], WINDOW = 15, DOOR = 16, NEEDLE = 17, NEEDLE2 = 18, TRUNK = 19, STAR = 20, BULBS = [21, 22, 20], BRICK = 23;
+const PALETTE = [
+  '', '#f2f7ff', '#d3e2f4', '#9db9de', '#5d5675', '#ffffff', '#f2d94a', '#ecd65e', '#e6d88a', '#e8e4bc',
+  '#b0683e', '#5f80b8', '#6f9a6a', '#a8344a', '#4f3f78', '#ffd36e', '#5a3420', '#2f7a4a', '#22603f', '#6b4226', '#ffe066', '#ff5a6a', '#6ab8ff', '#8a4a3a',
+];
 
 /** Comic sound effects for hits, by size. */
 const WORDS = {
@@ -533,6 +542,7 @@ export class Game {
       p.hurtT = 0;
       p.damageDealt = 0;
     }
+    this.decorate();
     this.wind = Math.round((this.rng() * 2 - 1) * 6);
     this.turnIndex = Math.floor(this.rng() * n) - 1;
     this.setState('play');
@@ -570,6 +580,99 @@ export class Game {
       }
     );
     this.bg = this.paintBackground(theme);
+  }
+
+  /**
+   * Scatter a few houses and Christmas trees over the ridge, stamped into the
+   * terrain. Uses the seeded rng, so every online peer builds the same village.
+   */
+  decorate() {
+    const r = this.rng, t = this.terrain;
+    const taken = this.players.map((p) => [p.x - 12, p.x + 12]); // keep spawn ledges clear
+    const free = (a, b) => a > 6 && b < W - 7 && taken.every(([c, d]) => b + 3 < c || a - 3 > d);
+    const place = (half, ok, stamp) => {
+      for (let k = 0; k < 14; k++) {
+        const cx = Math.round(10 + half + r() * (W - 20 - half * 2));
+        if (!free(cx - half, cx + half) || !ok(cx)) continue;
+        taken.push([cx - half, cx + half]);
+        stamp(cx);
+        return;
+      }
+    };
+    const houses = 1 + Math.floor(r() * 3), trees = 3 + Math.floor(r() * 4);
+    for (let i = 0; i < houses; i++) {
+      const w = 15 + Math.floor(r() * 5) * 2, half = (w >> 1) + 1;
+      const wallH = 8 + Math.floor(r() * 5), wall = WALLS[Math.floor(r() * WALLS.length)], roof = ROOFS[Math.floor(r() * ROOFS.length)];
+      const chimney = r() < 0.7 ? (r() < 0.5 ? -1 : 1) : 0, doorAt = Math.floor(r() * 3);
+      place(half, (cx) => {
+        let lo = 0, hi = H;
+        for (let x = cx - half; x <= cx + half; x++) (lo = Math.max(lo, t.surface(x))), (hi = Math.min(hi, t.surface(x)));
+        return lo - hi <= 9 && lo - wallH - half - 6 > HUD_H + 2;
+      }, (cx) => this.stampHouse(cx, w, wallH, wall, roof, chimney, doorAt));
+    }
+    for (let i = 0; i < trees; i++) {
+      const h = 13 + Math.floor(r() * 9), half = Math.round(h * 0.33) + 1;
+      place(half, (cx) => t.surface(cx) - h - 6 > HUD_H + 2, (cx) => this.stampTree(cx, h, half));
+    }
+  }
+
+  stampHouse(cx, w, wallH, wall, roof, chimney, doorAt) {
+    const t = this.terrain, half = w >> 1, r = this.rng;
+    let base = 0;
+    for (let x = cx - half - 1; x <= cx + half + 1; x++) base = Math.max(base, t.surface(x));
+    const roofH = half + 2, top = base - wallH - roofH - 6;
+    // dig the plot level, then build
+    for (let x = cx - half - 1; x <= cx + half + 1; x++) for (let y = Math.max(0, top); y < base; y++) t.set(x, y, 0);
+    for (let x = cx - half; x <= cx + half; x++) for (let y = base - wallH; y < base; y++) t.set(x, y, wall);
+    // door and windows
+    const door = cx + (doorAt - 1) * Math.max(2, half - 4);
+    for (let x = door - 1; x <= door + 1; x++) for (let y = base - 5; y < base; y++) t.set(x, y, DOOR);
+    const wy = base - wallH + 2;
+    for (const wx of [cx - half + 2, cx + half - 4]) {
+      if (Math.abs(wx + 1 - door) < 4) continue;
+      for (let x = wx; x < wx + 3; x++) for (let y = wy; y < wy + 3; y++) t.set(x, y, WINDOW);
+    }
+    // chimney first, so the roof overlaps its foot
+    if (chimney) {
+      const chx = cx + chimney * Math.round(half * 0.5);
+      for (let x = chx - 1; x <= chx + 1; x++) for (let y = base - wallH - roofH + 1; y < base - wallH - 2; y++) t.set(x, y, BRICK);
+      for (let x = chx - 1; x <= chx + 1; x++) t.set(x, base - wallH - roofH, SNOW);
+    }
+    // pitched roof with snow along the eaves and ridge
+    for (let k = 0; k < roofH; k++) {
+      const y = base - wallH - 1 - k, hw = half + 2 - k;
+      if (hw < 0) break;
+      for (let x = cx - hw; x <= cx + hw; x++) t.set(x, y, Math.abs(x - cx) >= hw - 1 ? SNOW : roof);
+    }
+    t.set(cx, base - wallH - 1 - roofH, SNOW);
+  }
+
+  stampTree(cx, h, half) {
+    const t = this.terrain, r = this.rng;
+    const base = t.surface(cx);
+    // trunk, reaching down to the ground on uneven slopes
+    for (let x = cx - 1; x <= cx + 1; x++) for (let y = base - 3; y < t.surface(x) && y < H; y++) t.set(x, y, TRUNK);
+    const tiers = 3, tierH = Math.ceil(h / tiers), bottom = base - 4;
+    for (let k = 0; k < h; k++) {
+      const y = bottom - k, tier = Math.floor(k / tierH), into = k % tierH;
+      const hw = Math.max(0, Math.round(half - tier * (half / tiers) - into * 0.9 + (into === 0 ? 1 : 0)));
+      for (let x = cx - hw; x <= cx + hw; x++) t.set(x, y, (x + y) % 3 === 0 ? NEEDLE2 : NEEDLE);
+    }
+    // snow on the top of each tier, then ornaments
+    for (let k = 0; k < h; k++) {
+      const y = bottom - k;
+      for (let x = cx - half - 1; x <= cx + half + 1; x++) {
+        const m = t.get(x, y);
+        if (m !== NEEDLE && m !== NEEDLE2) continue;
+        if (!t.solid(x, y - 1) && r() < 0.75) t.set(x, y, SNOW);
+        else if (t.solid(x, y - 1) && r() < 0.09) t.set(x, y, BULBS[Math.floor(r() * BULBS.length)]);
+      }
+    }
+    const tip = bottom - h;
+    t.set(cx, tip, STAR);
+    t.set(cx - 1, tip + 1, STAR);
+    t.set(cx + 1, tip + 1, STAR);
+    t.set(cx, tip - 1, STAR);
   }
 
   /** Level out a little ledge for a critter to stand on. */
@@ -663,6 +766,7 @@ export class Game {
     // wind drifts a little every turn
     this.wind = clamp(this.wind + Math.round((this.rng() * 2 - 1) * 3), -PHYSICS.maxWind, PHYSICS.maxWind);
     p.fuel = FUEL;
+    for (const q of this.players) q.remoteAir = false;
     this.phase = 'aim';
     this.phaseT = 0;
     this.retreatT = 0;
@@ -715,6 +819,7 @@ export class Game {
     if (this.state !== 'play' || this.phase !== 'aim') return false;
     const p = this.current;
     if (this.net && !fromNet && p.control === 'remote') return false;
+    if (p.jumping && !fromNet) return false;
     const w = WEAPONS[p.weapon];
     if (!(p.ammo[p.weapon] > 0)) return false;
     p.ammo[p.weapon]--;
@@ -768,15 +873,100 @@ export class Game {
   }
 
   walk(p, dir, dt) {
-    if (p.fuel <= 0 || p.falling) return;
-    const nx = p.x + dir * 22 * dt;
-    if (nx < 4 || nx > W - 5) return;
+    p.face = dir;
+    if (p.fuel <= 0 || p.falling || p.jumping) return false;
+    const nx = p.x + dir * 24 * dt;
+    if (nx < 4 || nx > W - 5) return false;
     const top = this.terrain.surface(Math.round(nx), p.y - 4);
-    if (top < p.y - 3) return; // too steep
+    if (top < p.y - 3) return false; // too steep: jump it
     p.fuel = Math.max(0, p.fuel - Math.abs(nx - p.x));
     p.x = nx;
     if (top <= p.y) p.y = top;
     p.walking = true;
+    return true;
+  }
+
+  supported(p, y = p.y) {
+    return [-2, -1, 0, 1, 2].some((dx) => this.terrain.solid(p.x + dx, Math.round(y)));
+  }
+
+  /** Hop toward `dir` (-1 / 1). Costs walk fuel. */
+  jump(p, dir) {
+    if (!p.alive || p.jumping || p.falling || (p.fuel ?? 0) < JUMP.cost || !this.supported(p)) return false;
+    p.fuel -= JUMP.cost;
+    p.face = dir;
+    p.jumping = true;
+    p.vy = JUMP.vy;
+    p.jvx = dir * JUMP.vx;
+    p.jumpFrom = p.y;
+    this.sfx('jump');
+    this.burstParticles(p.x, p.y, 4, null, 20);
+    return true;
+  }
+
+  /** Move hopping critters along their arc. Returns true while anyone is in the air. */
+  updateJumps(dt) {
+    let any = false;
+    const t = this.terrain;
+    for (const p of this.players) {
+      if (!p.jumping) continue;
+      if (!p.alive) {
+        p.jumping = false;
+        continue;
+      }
+      any = true;
+      // sideways, stopping at walls (but stepping up small ledges)
+      const nx = p.x + p.jvx * dt, side = Math.sign(p.jvx);
+      if (nx < 4 || nx > W - 5) p.jvx = 0;
+      else if (side) {
+        const fx = Math.round(nx + side * 2);
+        let wall = false;
+        for (let y = Math.round(p.y) - 12; y <= Math.round(p.y) - 4; y++) if (t.solid(fx, y)) wall = true;
+        if (wall) p.jvx = 0;
+        else {
+          p.x = nx;
+          const top = t.surface(Math.round(p.x), Math.round(p.y) - 3);
+          if (top < p.y) p.y = top;
+        }
+      }
+      p.vy = Math.min(p.vy + PHYSICS.gravity * dt, 160);
+      const ny = p.y + p.vy * dt;
+      if (p.vy < 0) {
+        // bonk heads on overhangs
+        if ([-1, 0, 1].some((dx) => t.solid(p.x + dx, Math.round(ny) - 13))) p.vy = 0;
+        else p.y = ny;
+      } else {
+        let landed = false;
+        for (let y = Math.ceil(p.y); y <= Math.ceil(ny); y++) {
+          if (this.supported(p, y)) {
+            p.y = y;
+            landed = true;
+            break;
+          }
+        }
+        if (!landed) p.y = ny;
+        if (landed || this.supported(p)) {
+          p.jumping = false;
+          p.vy = 0;
+          this.sfx('land');
+          const drop = p.y - p.jumpFrom;
+          if (drop > FALL_SAFE) {
+            const dmg = Math.round((drop - FALL_SAFE) * 0.7);
+            this.emit('player-fall', { player: p.index, name: p.name, distance: Math.round(drop), damage: dmg });
+            if (dmg > 0) {
+              if (dmg >= 8) this.pop(p.x, p.y - 26, 'fall', 2);
+              this.damage(p, dmg, null, 'fall');
+            }
+          }
+        }
+      }
+      if (p.y > H + 8) {
+        p.jumping = false;
+        this.emit('player-fall', { player: p.index, name: p.name, distance: Math.round(p.y - p.jumpFrom), damage: p.hp });
+        this.eliminate(p, null, 'fall');
+      }
+    }
+    return any;
   }
 
   /* ----------------------------- combat -------------------------------- */
@@ -860,6 +1050,10 @@ export class Game {
       if (!p.alive) {
         // leftover snow mounds just drop, no damage or events
         if (p.y < H + 8 && ![-2, -1, 0, 1, 2].some((dx) => this.terrain.solid(p.x + dx, p.y))) p.y++;
+        continue;
+      }
+      if (p.jumping || p.remoteAir) {
+        moving = true;
         continue;
       }
       const supported = [-2, -1, 0, 1, 2].some((dx) => this.terrain.solid(p.x + dx, p.y));
@@ -953,6 +1147,7 @@ export class Game {
       angle: clamp(Math.round(best.angle + (Math.random() * 2 - 1) * err[1]), 0, 180),
       power: clamp(Math.round(best.power + (Math.random() * 2 - 1) * err[0]), 5, 100),
       weapon,
+      score: best.score,
     };
   }
 
@@ -1042,7 +1237,8 @@ export class Game {
     this.phaseT += dt;
     this.world.update(dt, this);
     const settling = this.terrain.settle() | this.terrain.settle();
-    const falling = this.settlePlayers(dt);
+    const hopping = this.updateJumps(dt);
+    const falling = this.settlePlayers(dt) || hopping;
     for (const p of this.players) if (p.hurtT > 0) p.hurtT -= dt;
     if (this.banner) {
       this.banner.t += dt;
@@ -1105,15 +1301,18 @@ export class Game {
       else if (p.control === 'local') {
         const d = this.input.axis('walkL', 'walkR');
         if (d) this.walk(p, d, dt);
-        if (p.fuel <= 0 || (this.input.pressed('fire') && this.phaseT > 0.3)) this.retreatT = 0;
+        if (this.input.pressed('jump')) this.jump(p, d || (p.angle > 90 ? 1 : -1)); // no direction held: hop away from the target
+        if ((p.fuel <= 0 && !p.jumping) || (this.input.pressed('fire') && this.phaseT > 0.3)) this.retreatT = 0;
       } else if (p.control === 'ai') {
         // CPU: scuttle a few steps away from where it threw
         const plan = this.plan || (this.plan = {});
         if (plan.retreat == null) plan.retreat = Math.min(p.fuel ?? 0, 10 + Math.random() * 10);
-        const before = p.x;
-        if (plan.retreat > 0 && this.phaseT > 0.3) this.walk(p, p.angle > 90 ? 1 : -1, dt);
+        const before = p.x, dir = p.angle > 90 ? 1 : -1;
+        if (plan.retreat > 0 && this.phaseT > 0.3 && !p.jumping) {
+          if (!this.walk(p, dir, dt) && !plan.hopped) plan.hopped = this.jump(p, dir) || 'no';
+        }
         plan.retreat -= Math.abs(p.x - before);
-        if (this.phaseT > 0.3 && (plan.retreat <= 0 || p.x === before)) this.retreatT = 0;
+        if (this.phaseT > 0.3 && !p.jumping && (plan.retreat <= 0 || (p.x === before && plan.hopped))) this.retreatT = 0;
       }
       // remote critters: positions arrive through remoteAimUpdate; wait out the window
     }
@@ -1150,13 +1349,76 @@ export class Game {
     }
     const walk = inp.axis('walkL', 'walkR');
     if (walk) this.walk(p, walk, dt);
+    if (inp.pressed('jump')) this.jump(p, walk || p.face || (p.angle > 90 ? -1 : 1));
     if (inp.pressed('prev')) this.selectWeapon(-1);
     if (inp.pressed('next')) this.selectWeapon(1);
     if (inp.pressed('fire') && this.phaseT > 0.15) this.fire();
   }
 
+  /** CPU: is it worth walking (or hopping) somewhere better before aiming? Returns {x} or null. */
+  decideMove(p, plan) {
+    const t = this.terrain;
+    const foes = this.players.filter((q) => q.alive && q !== p);
+    const target = this.players[plan.target] || foes[0];
+    if (!target) return null;
+    const inYellow = (x, y) => {
+      for (let yy = Math.round(y) - 3; yy <= Math.round(y) + 2; yy++) for (let dx = -4; dx <= 4; dx++) if (isYellow(t.get(x + dx, yy))) return true;
+      return false;
+    };
+    const near = foes.some((q) => Math.abs(q.x - p.x) < 26);
+    const hazard = inYellow(p.x, p.y);
+    const bad = plan.score > 20;
+    if (!hazard && !near && !bad && Math.random() > 0.35) return null;
+    const reach = Math.max(0, (p.fuel ?? 0) - 18); // keep some fuel to scurry off after throwing
+    if (reach < 8) return null;
+    const scoreAt = (x, y) => {
+      let best = Infinity;
+      for (let ang = 10; ang <= 170; ang += 8) {
+        const a = (ang * Math.PI) / 180;
+        for (let pow = 20; pow <= 100; pow += 8) {
+          const s = this.simulate(x + Math.cos(a) * 7, y - 5 - Math.sin(a) * 7, ang, pow, target.x, target.y - 6);
+          const self = Math.hypot(s.x - x, s.y - y);
+          best = Math.min(best, s.best + (self < 24 ? 200 : 0));
+        }
+      }
+      return best;
+    };
+    let pick = null, here = Infinity;
+    for (let dx = -Math.min(reach, 60); dx <= Math.min(reach, 60); dx += 10) {
+      const x = Math.round(p.x + dx);
+      if (x < 8 || x > W - 9) continue;
+      const y = t.surface(x, Math.max(HUD_H, Math.round(p.y) - 20));
+      if (y >= H - 2 || y < HUD_H + 14) continue;
+      let s = scoreAt(x, y);
+      s += (y - p.y) * 0.4; // a little higher ground is nice
+      s += Math.abs(dx) * 0.08 + Math.random() * 4;
+      if (inYellow(x, y)) s += 120;
+      if (foes.some((q) => Math.abs(q.x - x) < 22)) s += 30;
+      if (dx === 0) here = s;
+      if (!pick || s < pick.s) pick = { x, s };
+    }
+    if (!pick || pick.x === Math.round(p.x) || (!hazard && here - pick.s < 6 && Math.random() < 0.5)) return null;
+    return { x: pick.x, t: 0 };
+  }
+
   cpuAim(p, dt) {
-    const plan = this.plan;
+    let plan = this.plan;
+    if (this.phaseT < 0.5) return;
+    if (plan.move === undefined) plan.move = this.decideMove(p, plan);
+    if (plan.move) {
+      const m = plan.move;
+      m.t += dt;
+      if (p.jumping || p.falling) return;
+      const dir = Math.sign(m.x - p.x);
+      if (!dir || Math.abs(m.x - p.x) < 1.5 || (p.fuel ?? 0) <= 12 || m.t > 5) {
+        // arrived (or gave up): aim from here
+        this.plan = plan = this.planShot(p);
+        plan.move = null;
+        return;
+      }
+      if (!this.walk(p, dir, dt) && !this.jump(p, dir)) m.t = 99;
+      return;
+    }
     if (this.phaseT < 0.7) return;
     const wi = WEAPONS.findIndex((w) => w.id === plan.weapon);
     if (wi >= 0 && p.weapon !== wi && p.ammo[wi] > 0) this.selectWeapon(plan.weapon);
@@ -1196,6 +1458,7 @@ export class Game {
     p.walking = Math.abs(p.x - m.x) > 0.01;
     p.x = m.x;
     p.y = m.y;
+    p.remoteAir = !!m.air;
     if (m.fuel != null) p.fuel = m.fuel;
     if (this.phase === 'resolve') return; // after the throw only the retreat walk matters
     p.angle = m.angle;
@@ -1222,7 +1485,7 @@ export class Game {
     s.players.forEach((q, i) => {
       const p = this.players[i];
       if (!p) return;
-      Object.assign(p, { x: q.x, y: q.y, hp: q.hp, alive: q.alive, wins: q.wins, weapon: q.weapon, angle: q.angle, power: q.power, falling: false });
+      Object.assign(p, { x: q.x, y: q.y, hp: q.hp, alive: q.alive, wins: q.wins, weapon: q.weapon, angle: q.angle, power: q.power, falling: false, jumping: false, remoteAir: false });
       p.ammo = q.ammo.map((a) => (a < 0 ? Infinity : a));
     });
     this.terrain.load(unb64(s.terrain));
@@ -1371,6 +1634,7 @@ export class Game {
       case 'roll': s.noise(0.5, 0.3, 300); s.tone('triangle', 90, 60, 0.5, 0.25); break;
       case 'splorp': s.tone('sine', 500, 90, 0.25, 0.4); s.noise(0.2, 0.3, 1500); break;
       case 'sizzle': s.noise(0.6, 0.3, 4000); break;
+      case 'jump': s.tone('square', 300, 700, 0.1, 0.18); break;
     }
   }
 
@@ -1554,7 +1818,8 @@ export class Game {
       drawText(ctx, label, W / 2 - 48, y, dim ? '#6a6088' : col);
       if (val) drawText(ctx, (sel ? '< ' : '') + val + (sel ? ' >' : ''), W / 2 + 54, y, dim ? '#6a6088' : '#fff', 1, 'right');
     });
-    drawText(ctx, 'ARROWS AIM  A/D WALK  Q/E WEAPON  SPACE THROW', W / 2, 154, '#cfe0f5', 1, 'center', '#1d1830');
+    drawText(ctx, 'ARROWS AIM  A/D WALK  SHIFT JUMP  Q/E WEAPON  SPACE THROW', W / 2, 154, '#cfe0f5', 1, 'center', '#1d1830');
+    drawText(ctx, 'V' + VERSION, W - 3, H - 8, '#6a6088', 1, 'right');
     if ((this.time * 2) % 2 < 1.4) drawText(ctx, 'PRESS SPACE TO START', W / 2, 166, '#fff', 1, 'center', '#1d1830');
   }
 }

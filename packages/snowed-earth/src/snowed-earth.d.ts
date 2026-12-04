@@ -15,7 +15,7 @@ export interface PlayerInfo {
 }
 
 export interface SnowedEarthEventMap {
-  'snowed-ready': CustomEvent<{ events: readonly string[]; weapons: WeaponId[] }>;
+  'snowed-ready': CustomEvent<{ events: readonly string[]; weapons: WeaponId[]; version: string }>;
   'state-change': CustomEvent<{ state: GameState; prev: GameState }>;
   'match-start': CustomEvent<{ players: PlayerInfo[]; rounds: number; seed: number | null }>;
   'round-start': CustomEvent<{ round: number; rounds: number; theme: string; wind: number; players: PlayerInfo[] }>;
@@ -73,6 +73,8 @@ export interface CurrentPlayer {
 }
 
 export declare class SnowedEarth extends HTMLElement {
+  /** Package version, e.g. "0.3.0". */
+  static readonly version: string;
   /** Start a match, skipping the title screen. */
   start(opts?: { players?: PlayerKind[]; rounds?: number; seed?: number; cpuLevel?: CpuLevel }): void;
   pause(): void;
@@ -120,6 +122,8 @@ export interface Weapon { id: WeaponId; name: string; ammo: number; r: number; d
 export interface Team { id: string; name: string; b: string; d: string; f: string; s: string }
 
 export declare const EVENTS: readonly (keyof SnowedEarthEventMap)[];
+/** Package version, e.g. "0.3.0". */
+export declare const VERSION: string;
 export declare const WEAPONS: Weapon[];
 export declare const TEAMS: Team[];
 export declare const PHYSICS: { gravity: number; speedPerPower: number; windAccel: number; maxWind: number };

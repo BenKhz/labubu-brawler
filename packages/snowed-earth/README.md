@@ -52,12 +52,19 @@ game.netOptions = { config: { turnConfig: [{ urls: 'turn:turn.example.com:3478',
 | --- | --- | --- |
 | Aim (angle) | Left / Right | Press and drag on the field: direction from your critter |
 | Power | Up / Down (or W / S) | Drag distance |
-| Walk (limited fuel per turn, also for 3 s after throwing) | A / D | WALK button (toward your aim; away from it after the throw) |
+| Walk (limited fuel per turn, also for 4 s after throwing) | A / D | WALK button (toward your aim; away from it after the throw) |
+| Jump (a short hop over walls and gaps, costs some walk fuel) | Shift (or J) | JUMP button |
 | Change weapon | Q / E (or Tab) | WPN button |
 | Throw | Space / Enter | THROW button |
 | Pause | P / Esc | II button |
 
 Tap a tiny step, hold to sweep faster. On the title screen use the arrows to set each slot to human, CPU or off, the number of rounds and the CPU skill.
+
+## Scenery
+
+Every round scatters a few pixel houses (snowy roofs, lit windows, chimneys) and Christmas trees (snowy tiers, ornaments, a star) over the ridge. They are stamped into the terrain itself, so they block shots, can be stood on, and get blasted apart like snow; knock out a trunk and the tree comes down. The layout comes from the match seed, so every online player sees the same village. CPU critters will walk or hop to a better spot before aiming when they have no clear shot, are standing in yellow snow or are too close to someone, and sometimes just for fun.
+
+The version (`VERSION`, `SnowedEarth.version`, and `version` in `snowed-ready`) is shown in the corner of the title screen.
 
 ## Weapons
 
@@ -72,7 +79,7 @@ Tap a tiny step, hold to sweep faster. On the title screen use the arrows to set
 | Avalanche | 2 | Lands, then rolls along the ground in its travel direction (following slopes and growing) until it runs out, hits a wall or bowls into a critter. Then a big blast. |
 | Yellow Snow | 2 | Small splat that stains about 36 px of the snow surface yellow. A critter that starts its turn in it takes 7 burn damage (`cause: 'melt'`). It fades a stage every turn and melts away (taking that snow with it) after 4 turns. |
 
-After you throw you get about **3 seconds to keep walking** (Worms style) with whatever is left on your walk meter; press throw again to end the turn early. The walk meter shows in the HUD and under the active critter. Every impact pops a big comic sound effect (PIFF! WHAP! SPLORP! KA-SPLOOSH!).
+After you throw you get about **4 seconds to keep walking or hopping** (Worms style) with whatever is left on your walk meter; press throw again to end the turn early. The walk meter shows in the HUD and under the active critter. Every impact pops a big comic sound effect (PIFF! WHAP! SPLORP! KA-SPLOOSH!).
 
 ## Attributes
 
@@ -103,7 +110,7 @@ All bubble and are `composed`. `EVENTS` exports the full list; `src/snowed-earth
 
 | Event | Detail |
 | --- | --- |
-| `snowed-ready` | `{ events, weapons }` |
+| `snowed-ready` | `{ events, weapons, version }` |
 | `state-change` | `{ state, prev }` |
 | `match-start` | `{ players, rounds, seed }` |
 | `round-start` | `{ round, rounds, theme, wind, players }` |
