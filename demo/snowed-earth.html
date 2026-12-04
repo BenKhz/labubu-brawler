@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SnowedEarth demo</title>
+  <style>
+    body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #0d1426; color: #dfeaff; }
+    main { max-width: 1280px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr) 300px; }
+    h1 { grid-column: 1 / -1; margin: 0; font-size: 20px; }
+    snowed-earth { max-width: none; border-radius: 6px; overflow: hidden; }
+    aside { display: grid; gap: 12px; align-content: start; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stats div { background: #18233d; border-radius: 6px; padding: 8px; }
+    .stats b { display: block; font-size: 18px; color: #8fd0ff; font-variant-numeric: tabular-nums; }
+    #players { display: grid; gap: 4px; }
+    #players div { display: flex; justify-content: space-between; background: #18233d; border-radius: 6px; padding: 4px 8px; border-left: 4px solid var(--c); }
+    button, select { font: inherit; background: #263a63; color: #fff; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; }
+    #log { background: #070c18; border-radius: 6px; padding: 8px; height: 280px; overflow: auto; font: 12px/1.5 ui-monospace, monospace; margin: 0; }
+    #log span { color: #8fd0ff; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>&lt;snowed-earth&gt; demo</h1>
+    <snowed-earth id="game" players="human,cpu" rounds="3"></snowed-earth>
+    <aside>
+      <div class="stats">
+        <div>State<b id="state">title</b></div>
+        <div>Round<b id="round">-</b></div>
+        <div>Turn<b id="turn">-</b></div>
+        <div>Wind<b id="wind">0</b></div>
+      </div>
+      <div id="players"></div>
+      <div class="row">
+        <select id="mode">
+          <option value="human,cpu">You vs CPU</option>
+          <option value="human,human">2 players (hot seat)</option>
+          <option value="human,cpu,cpu,cpu">You vs 3 CPUs</option>
+          <option value="cpu,cpu,cpu,cpu">CPU battle</option>
+        </select>
+        <button id="start">Start</button>
+        <button id="pause">Pause</button>
+        <button id="resume">Resume</button>
+        <button id="mute">Mute</button>
+      </div>
+      <div class="row">
+        <button id="host">Host online</button>
+        <input id="code" placeholder="CODE" maxlength="8" size="6" style="font:inherit;text-transform:uppercase;border-radius:6px;border:0;padding:6px">
+        <button id="join">Join</button>
+      </div>
+      <div id="invite" style="font-size:12px;word-break:break-all"></div>
+      <pre id="log"></pre>
+    </aside>
+  </main>
+
+  <script type="module">
+    import { EVENTS } from '../packages/snowed-earth/dist/snowed-earth.js';
+
+    const game = document.getElementById('game');
+    const log = document.getElementById('log');
+    const $ = (id) => document.getElementById(id);
+
+    for (const type of EVENTS) {
+      game.addEventListener(type, (e) => log.insertAdjacentHTML('afterbegin', `<span>${type}</span> ${JSON.stringify(e.detail)}\n`));
+    }
+
+    const drawPlayers = () => {
+      $('players').innerHTML = game.players
+        .map((p) => `<div style="--c:${p.color}"><span>${p.name} ${p.kind === 'cpu' ? '(CPU)' : ''}</span><span>${p.alive ? p.health + ' HP' : 'snowed'} · ${p.wins}W</span></div>`)
+        .join('');
+    };
+    game.addEventListener('state-change', (e) => ($('state').textContent = e.detail.state));
+    game.addEventListener('round-start', (e) => { $('round').textContent = `${e.detail.round}/${e.detail.rounds}`; drawPlayers(); });
+    game.addEventListener('turn-start', (e) => { $('turn').textContent = e.detail.name; $('wind').textContent = e.detail.wind; });
+    for (const t of ['player-hit', 'player-eliminated', 'round-end']) game.addEventListener(t, drawPlayers);
+
+    // online: show an invite link for the room
+    game.addEventListener('net-status', (e) => {
+      const { status, code } = e.detail;
+      const url = new URL(location.href);
+      url.search = code ? '?room=' + code : '';
+      $('invite').innerHTML = status === 'hosting' || status === 'joined' ? `Room <b>${code}</b> · invite link: <a href="${url}">${url}</a>` : status;
+    });
+    $('host').onclick = () => game.host();
+    $('join').onclick = () => game.join($('code').value);
+
+    // ?room=K7QX joins an online room; ?seed=42&players=cpu,cpu jumps straight into a match
+    const q = new URLSearchParams(location.search);
+    if (q.get('room')) game.setAttribute('room', q.get('room'));
+    else if (q.get('players') || q.get('seed')) {
+      game.addEventListener('snowed-ready', () => game.start({ players: (q.get('players') || 'human,cpu').split(','), seed: q.get('seed') ? +q.get('seed') : undefined }), { once: true });
+    }
+
+    $('start').onclick = () => game.start({ players: $('mode').value.split(',') });
+    $('pause').onclick = () => game.pause();
+    $('resume').onclick = () => { game.focus(); game.resume(); };
+    $('mute').onclick = () => { game.muted = !game.muted; $('mute').textContent = game.muted ? 'Unmute' : 'Mute'; };
+  </script>
+</body>
+</html>

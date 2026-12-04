@@ -31,6 +31,9 @@ export class Input {
   }
 
   _key(e) {
+    // let text fields (e.g. a room-code box inside the game's shadow DOM) receive their keys
+    const el = e.composedPath ? e.composedPath()[0] : e.target;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
     const action = this.map[e.code];
     if (!action) return;
     e.preventDefault();

@@ -1,0 +1,41 @@
+{
+  "name": "snowed-earth",
+  "version": "0.1.0",
+  "description": "A turn-based pixel snowball artillery game with destructible terrain, packaged as a <snowed-earth> web component that emits game events.",
+  "type": "module",
+  "main": "./dist/snowed-earth.js",
+  "module": "./dist/snowed-earth.js",
+  "types": "./dist/snowed-earth.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/snowed-earth.d.ts",
+      "default": "./dist/snowed-earth.js"
+    },
+    "./element": {
+      "types": "./dist/snowed-earth.d.ts",
+      "default": "./dist/element.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "./dist/snowed-earth.js"
+  ],
+  "keywords": [
+    "web-component",
+    "custom-element",
+    "game",
+    "artillery",
+    "turn-based",
+    "pixel-art",
+    "canvas"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@labubu-brawler/engine": "0.1.0"
+  },
+  "dependencies": {
+    "trystero": "^0.27.0"
+  }
+}

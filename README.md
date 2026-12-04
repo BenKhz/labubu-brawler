@@ -12,16 +12,26 @@ It ships as a `<labubu-brawler>` web component that dispatches DOM `CustomEvent`
 
 ```
 packages/
-  engine/   @labubu-brawler/engine  tiny reusable canvas engine (loop, input, camera, depth-sorted world, bitmap font, synth)
-  game/     labubu-brawler          the game + custom element, bundled to dist/
-demo/       demo page that logs every event
+  engine/        @labubu-brawler/engine  tiny reusable canvas engine (loop, input, camera, depth-sorted world, destructible terrain, bitmap font, synth)
+  game/          labubu-brawler          the brawler + custom element, bundled to dist/
+  snowed-earth/  snowed-earth            turn-based snowball artillery game + <snowed-earth> element
+demo/            demo pages that log every event
 scripts/    esbuild build / dev server
 ```
 
 ```bash
 npm install
-npm run dev      # http://localhost:8123/demo/
-npm run build    # writes packages/game/dist
+npm run dev      # http://localhost:8123/demo/ and /demo/snowed-earth.html
+npm run build    # writes packages/game/dist and packages/snowed-earth/dist
+```
+
+## SnowedEarth
+
+The repo also contains **SnowedEarth**, a turn-based artillery game on the same engine: snow critters lob snowballs at each other, every hit blasts the terrain, and loose snow collapses. Up to 4 players (human or CPU). See [packages/snowed-earth/README.md](packages/snowed-earth/README.md).
+
+```html
+<script type="module" src="/path/to/snowed-earth.js"></script>
+<snowed-earth players="human,cpu"></snowed-earth>
 ```
 
 ## Using it on a page
